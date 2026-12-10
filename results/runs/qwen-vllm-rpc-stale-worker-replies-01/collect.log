@@ -1,0 +1,3 @@
+patch: /scratch/harness_run/runs/qwen-vllm-rpc-stale-worker-replies-01/patch.diff (341 lines)
+diff --git a/vllm/distributed/device_communicators/shm_broadcast.py b/vllm/distributed/device_communicators/shm_broadcast.py
+diff --git a/vllm/v1/executor/multiproc_executor.py b/vllm/v1/executor/multiproc_executor.py

@@ -1,0 +1,341 @@
+diff --git a/vllm/distributed/device_communicators/shm_broadcast.py b/vllm/distributed/device_communicators/shm_broadcast.py
+index 17b4048..3ea70d3 100644
+--- a/vllm/distributed/device_communicators/shm_broadcast.py
++++ b/vllm/distributed/device_communicators/shm_broadcast.py
+@@ -1025,9 +1025,25 @@ class MessageQueue:
+             # See ShmTensorArena.flush_releases for what this retires and why.
+             if self.tensor_arena is not None:
+                 self.tensor_arena.flush_releases()
+-            with self.acquire_read(timeout, indefinite) as buf:
+-                overflow = buf[0] == 1
+-                if not overflow:
++            read_timeout = self.ReadTimeoutWithWarnings(
++                timeout=timeout, should_warn=not indefinite
++            )
++            with self.buffer.get_metadata(self.current_idx) as metadata_buffer:
++                while not self._wait_until_readable(metadata_buffer, read_timeout):
++                    continue
++            with self.buffer.get_data(self.current_idx) as data_buffer:
++                overflow = data_buffer[0] == 1
++            if overflow:
++                # The body of an overflow message is sent over the socket
++                # after the SHM marker, so it may still be in flight. Wait
++                # for it before consuming the marker, so a dequeue that
++                # runs out of time stays retryable.
++                self._wait_for_overflow_body(read_timeout)
++                with self.acquire_read(None, indefinite):
++                    pass
++                obj = MessageQueue.recv(self.local_socket, None)
++            else:
++                with self.acquire_read(None, indefinite) as buf:
+                     offset = 3
+                     buf_count = from_bytes_big(buf[1:offset])
+                     all_buffers = []
+@@ -1036,17 +1052,37 @@ class MessageQueue:
+                         buf_len = from_bytes_big(buf[offset:buf_offset])
+                         offset = buf_offset + buf_len
+                         buffer = buf[buf_offset:offset]
+-                        # Out-of-band arrays may outlive this reusable ring slot.
++                        # Out-of-band arrays may outlive this reusable ring
++                        # slot.
+                         all_buffers.append(buffer if i == 0 else bytearray(buffer))
+                     obj = pickle.loads(all_buffers[0], buffers=all_buffers[1:])
+-            if overflow:
+-                obj = MessageQueue.recv(self.local_socket, timeout)
+         elif self._is_remote_reader:
+             obj = MessageQueue.recv(self.remote_socket, timeout)
+         else:
+             raise RuntimeError("Only readers can dequeue")
+         return obj
+ 
++    def _wait_for_overflow_body(
++        self, read_timeout: "MessageQueue.ReadTimeoutWithWarnings"
++    ) -> None:
++        """Wait for the socket body that follows an overflow marker.
++
++        Raises TimeoutError without consuming the marker when the deadline
++        is reached, so the dequeue can be retried.
++        """
++        deadline = read_timeout.deadline
++        while True:
++            if read_timeout.timeout is None:
++                wait_ms: int | None = None
++            else:
++                wait_ms = int((deadline - time.monotonic()) * 1000)
++                if wait_ms <= 0:
++                    raise TimeoutError
++            if self.local_socket.poll(timeout=wait_ms):
++                return
++            if self.shutting_down:
++                raise RuntimeError("cancelled")
++
+     @staticmethod
+     def recv(socket: zmq.Socket, timeout: float | None) -> Any:
+         # Ensure non-negative timeout passed to zmq poll.
+diff --git a/vllm/v1/executor/multiproc_executor.py b/vllm/v1/executor/multiproc_executor.py
+index 2f7621f..7004ea8 100644
+--- a/vllm/v1/executor/multiproc_executor.py
++++ b/vllm/v1/executor/multiproc_executor.py
+@@ -496,6 +496,8 @@ class MultiprocExecutor(Executor):
+ 
+         deadline = None if timeout is None else time.monotonic() + timeout
+         kwargs = kwargs or {}
++        rpc_id = getattr(self, "rpc_id", 0) + 1
++        self.rpc_id = rpc_id
+ 
+         aggregators = [a for a in (kv_output_aggregator, ec_output_aggregator) if a]
+         aggregate: Callable[[Any], Any]
+@@ -520,50 +522,98 @@ class MultiprocExecutor(Executor):
+             send_method = method
+         else:
+             send_method = cloudpickle.dumps(method, protocol=pickle.HIGHEST_PROTOCOL)
+-        self.rpc_broadcast_mq.enqueue((send_method, args, kwargs, output_rank))
++        self.rpc_broadcast_mq.enqueue((send_method, args, kwargs, output_rank, rpc_id))
+ 
+         response_mqs: Sequence[MessageQueue] = self.response_mqs
+         if output_rank is not None:
+             response_mqs = (response_mqs[output_rank],)
+ 
+-        def get_response():
+-            responses = []
+-            has_failure = False
+-
+-            for mq in response_mqs:
+-                dequeue_timeout = (
+-                    None if deadline is None else max(0.0, deadline - time.monotonic())
+-                )
+-                try:
+-                    status, result = mq.dequeue(timeout=dequeue_timeout)
+-                except TimeoutError as e:
+-                    raise TimeoutError(f"RPC call to {method} timed out.") from e
+-
+-                if status == WorkerProc.ResponseStatus.FAILURE_WITH_KV_OUTPUT:
+-                    if (
+-                        not self.vllm_config.parallel_config.enable_fault_tolerance
+-                        or self.is_failed
+-                    ):
+-                        raise RuntimeError("Worker failed with KV connector output")
+-                    has_failure = True
+-                    assert isinstance(result, KVConnectorOutput)
+-                    responses.append(result)
+-                elif status != WorkerProc.ResponseStatus.SUCCESS:
+-                    if (
+-                        not self.vllm_config.parallel_config.enable_fault_tolerance
+-                        or self.is_failed
+-                    ):
+-                        raise RuntimeError(
+-                            f"Worker failed with error '{result}', please check the"
+-                            " stack trace above for the root cause"
+-                        )
+-                    has_failure = True
++        success = WorkerProc.ResponseStatus.SUCCESS
++
++        # Each response is tagged with the id of the call it answers. A failed
++        # or timed-out call is abandoned, but its workers may still answer;
++        # such stale answers must be dropped, never returned for a later call.
++        collected: list[tuple[WorkerProc.ResponseStatus, Any]] = []
++        next_queue = 0
++        outcome: Exception | None = None
++
++        def _record_next_answer(blocking: bool) -> bool:
++            """Collect this call's answer from response_mqs[next_queue].
++
++            Answers already collected are kept, so a later invocation can
++            finish this call. In non-blocking mode returns False when the
++            answer is not available yet.
++            """
++            nonlocal next_queue, outcome
++            mq = response_mqs[next_queue]
++            while True:
++                if blocking:
++                    remaining = (
++                        None if deadline is None else deadline - time.monotonic()
++                    )
++                    if remaining is not None and remaining <= 0:
++                        raise TimeoutError(f"RPC call to {method} timed out.")
++                    try:
++                        response_id, status, result = mq.dequeue(timeout=remaining)
++                    except TimeoutError:
++                        # The answer is incomplete (an oversized message whose
++                        # body has not arrived yet); wait for the rest.
++                        continue
+                 else:
+-                    responses.append(result)
+-
+-            if has_failure:
++                    if not mq.readable():
++                        return False
++                    try:
++                        response_id, status, result = mq.dequeue(timeout=0)
++                    except TimeoutError:
++                        # Only the marker of an oversized answer has arrived.
++                        return False
++                if response_id < rpc_id:
++                    # Stale answer to an already abandoned call.
++                    continue
++                if response_id > rpc_id:
++                    raise RuntimeError(
++                        f"Response to RPC {response_id} arrived before the"
++                        f" response to RPC {rpc_id}."
++                    )
++                collected.append((status, result))
++                next_queue += 1
++                if status is not success:
++                    # Decided when observed: a worker death during the call
++                    # switches this call to fail-fast.
++                    fault_tolerance = (
++                        self.vllm_config.parallel_config.enable_fault_tolerance
++                        and not self.is_failed
++                    )
++                    if not fault_tolerance:
++                        if status is (WorkerProc.ResponseStatus.FAILURE_WITH_KV_OUTPUT):
++                            outcome = RuntimeError(
++                                "Worker failed with KV connector output"
++                            )
++                        else:
++                            outcome = RuntimeError(
++                                f"Worker failed with error '{result}', please check"
++                                " the stack trace above for the root cause"
++                            )
++                        return True
++                return True
++
++        def _collect_answers(blocking: bool) -> bool:
++            """Collect answers until the call is decided.
++
++            Returns True once decided: every worker has answered, or the call
++            failed and fault tolerance is off (the error is in `outcome`).
++            Returns False only in non-blocking mode, when more answers are
++            needed.
++            """
++            nonlocal outcome
++            while outcome is None and next_queue < len(response_mqs):
++                if not _record_next_answer(blocking):
++                    return False
++            if outcome is None and any(
++                status is not success for status, _ in collected
++            ):
+                 kv_connector_outputs: list[KVConnectorOutput | None] = []
+-                for resp in responses:
++                for _, resp in collected:
+                     if isinstance(resp, KVConnectorOutput):
+                         kv_connector_outputs.append(resp)
+                     elif resp is not None and hasattr(resp, "kv_connector_output"):
+@@ -575,22 +625,28 @@ class MultiprocExecutor(Executor):
+                     kv_output_aggregator.ft_defer_kv_connector_outputs(
+                         kv_connector_outputs
+                     )
++                outcome = RuntimeError("One or more workers failed")
++            return True
+ 
+-                raise RuntimeError("One or more workers failed")
+-
+-            return responses[0] if output_rank is not None else responses
++        def get_response():
++            _collect_answers(blocking=True)
++            if outcome is not None:
++                raise outcome
++            results = [result for _, result in collected]
++            return results[0] if output_rank is not None else results
+ 
+         def wait_for_response(pending: Sized, deadline: float) -> None:
+-            for mq in response_mqs:
+-                if not mq.readable():
+-                    mq.spin_until_readable(pending, deadline)
+-                    return
++            if (
++                next_queue < len(response_mqs)
++                and not response_mqs[next_queue].readable()
++            ):
++                response_mqs[next_queue].spin_until_readable(pending, deadline)
+ 
+         future = FutureWrapper(
+             self.futures_queue,
+             get_response=get_response,
+             aggregate=aggregate,
+-            response_ready=lambda: all(mq.readable() for mq in response_mqs),
++            response_ready=lambda: _collect_answers(blocking=False),
+             wait_for_response=wait_for_response,
+         )
+ 
+@@ -1136,10 +1192,12 @@ class WorkerProc:
+         FAILURE = auto()
+         FAILURE_WITH_KV_OUTPUT = auto()
+ 
+-    def enqueue_output(self, output: Any):
++    def enqueue_output(self, output: Any, rpc_id: int):
+         """Prepares output from the worker and enqueues it to the
+         worker_response_mq. If the output is an Exception, it is
+-        converted to a FAILURE response.
++        converted to a FAILURE response. The response is tagged with the
++        id of the call it answers, so the engine can drop answers to
++        calls it has already given up on.
+         """
+         if isinstance(output, AsyncModelRunnerOutput):
+             try:
+@@ -1165,17 +1223,17 @@ class WorkerProc:
+         else:
+             result = (WorkerProc.ResponseStatus.SUCCESS, output)
+         if (response_mq := self.worker_response_mq) is not None:
+-            response_mq.enqueue(result)
++            response_mq.enqueue((rpc_id, *result))
+ 
+-    def handle_output(self, output: Any):
++    def handle_output(self, output: Any, rpc_id: int):
+         """Handles output from the worker. If async scheduling is enabled,
+         it is passed to the async_output_busy_loop thread. Otherwise, it is
+         enqueued directly to the worker_response_mq.
+         """
+         if self.use_async_scheduling:
+-            self.async_output_queue.put(output)
++            self.async_output_queue.put((rpc_id, output))
+         else:
+-            self.enqueue_output(output)
++            self.enqueue_output(output, rpc_id)
+ 
+     def async_output_busy_loop(self):
+         """Entrypoint for the thread which handles outputs asynchronously."""
+@@ -1191,8 +1249,8 @@ class WorkerProc:
+             current_platform.set_device(self.worker.device)
+ 
+         while True:
+-            output = self.async_output_queue.get()
+-            self.enqueue_output(output)
++            rpc_id, output = self.async_output_queue.get()
++            self.enqueue_output(output, rpc_id)
+ 
+     def worker_busy_loop(self):
+         """Main busy loop for Multiprocessing Workers."""
+@@ -1214,10 +1272,12 @@ class WorkerProc:
+ 
+     def _execute_worker_rpc(
+         self,
+-        rpc_request: tuple[str | bytes, tuple[Any, ...], dict[str, Any], int | None],
++        rpc_request: tuple[
++            str | bytes, tuple[Any, ...], dict[str, Any], int | None, int
++        ],
+     ) -> None:
+         """Execute one RPC in a separate frame from the dequeue loop."""
+-        method, args, kwargs, output_rank = rpc_request
++        method, args, kwargs, output_rank, rpc_id = rpc_request
+         try:
+             if isinstance(method, str):
+                 func = getattr(self.worker, method)
+@@ -1233,7 +1293,7 @@ class WorkerProc:
+             watchdog.feed()
+ 
+             if output_rank is None or self.rank == output_rank:
+-                self.handle_output(output)
++                self.handle_output(output, rpc_id)
+         except Exception as e:
+             # Notes have been introduced in python 3.11
+             if hasattr(e, "add_note"):
+@@ -1242,7 +1302,7 @@ class WorkerProc:
+             # enqueue_output converts the exception to a FAILURE response
+             # containing its string representation before transport.
+             if output_rank is None or self.rank == output_rank:
+-                self.handle_output(e)
++                self.handle_output(e, rpc_id)
+ 
+     @staticmethod
+     def setup_proc_title_and_log_prefix(enable_ep: bool) -> None:

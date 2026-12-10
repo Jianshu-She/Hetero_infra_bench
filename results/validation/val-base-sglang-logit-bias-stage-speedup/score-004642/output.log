@@ -1,0 +1,44 @@
+=== Part 1: correctness ===
+........................................................................ [ 87%]
+..........                                                               [100%]
+=============================== warnings summary ===============================
+test_correctness.py::test_no_host_synchronisation_on_the_gpu_path
+  /opt/venv/lib/python3.12/site-packages/torch/cuda/__init__.py:1395: UserWarning: Synchronization debug mode is a prototype feature and does not yet detect all synchronizing operations (Triggered internally at /__w/pytorch/pytorch/torch/csrc/cuda/Module.cpp:1080.)
+    torch._C._cuda_set_sync_debug_mode(debug_mode)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+82 passed, 1 warning in 6.49s
+=== Part 2: timing ===
+GPU in use: NVIDIA H200
+torch 2.14.1+cu130 | candidate module: /workspace/repo/python/sglang/srt/sampling/logit_bias.py
+nvidia-smi (all GPUs):
+0, NVIDIA H200, 100 %, 124392 MiB
+1, NVIDIA H200, 0 %, 4 MiB
+2, NVIDIA H200, 0 %, 0 MiB
+3, NVIDIA H200, 0 %, 4 MiB
+4, NVIDIA H200, 0 %, 4 MiB
+5, NVIDIA H200, 0 %, 0 MiB
+6, NVIDIA H200, 0 %, 0 MiB
+7, NVIDIA H200, 0 %, 0 MiB
+rep 0: score (geometric mean speed-up) = 1.000   1.00  1.00  1.00  0.99  1.01  0.99
+rep 1: score (geometric mean speed-up) = 1.001   1.00  1.00  1.00  1.00  1.01  1.00
+rep 2: score (geometric mean speed-up) = 1.005   1.01  1.01  1.01  1.00  1.01  1.00
+rep 3: score (geometric mean speed-up) = 0.996   0.99  1.00  1.00  0.99  1.00  0.99
+rep 4: score (geometric mean speed-up) = 1.006   1.00  1.00  1.01  1.04  0.99  1.01
+rep 5: score (geometric mean speed-up) = 1.001   1.00  1.00  1.00  1.00  1.00  1.00
+rep 6: score (geometric mean speed-up) = 1.002   1.00  1.01  1.00  1.00  1.00  1.00
+
+per shape (median over repetitions): baseline us -> candidate us, speed-up [min..max]
+  bs1_3entries_rpr1_fp32          155.1 ->    155.3   1.002x  [0.993..1.011]
+  bs16_3entries_rpr1_fp32         156.8 ->    155.9   1.000x  [0.995..1.008]
+  bs64_3entries_rpr4_bf16         166.6 ->    165.7   1.002x  [0.997..1.006]
+  bs8_mixed_rpr2_fp16             167.5 ->    166.8   0.998x  [0.987..1.035]
+  bs128_mixed_rpr1_fp32           158.9 ->    158.3   1.004x  [0.991..1.008]
+  bs256_20entries_rpr1_bf16       167.8 ->    167.8   1.000x  [0.994..1.008]
+
+score per repetition: [1.0, 1.001, 1.005, 0.996, 1.006, 1.001, 1.002]
+final score (median) = 1.001  (min 0.996, max 1.006); threshold 2.4
+slowest shape speed-up = 0.998; shape threshold 2.1
+TIMING CHECK: FAIL
+correctness exit=0 timing exit=1
+RESULT: FAIL

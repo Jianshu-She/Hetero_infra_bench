@@ -1,0 +1,48 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+4917 inodes (5327 blocks) to write
+
+
+created 4414 files
+created 659 directories
+created 502 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+Using CPython 3.12.16 interpreter at: /usr/local/bin/python3.12
+Creating virtual environment at: /opt/venv
+Activate with: source opt/venv/bin/activate
+image ok: /opt/task/repo/vllm/__init__.py
+[INFO] Creating squashfs filesystem...
+Parallel mksquashfs: Using 128 processors
+Creating 4.0 filesystem on /scratch/harness_run/images/vllm-multi-lora-cpu-backend.sqsh, block size 131072.
+
+Exportable Squashfs 4.0 filesystem, gzip compressed, data block size 131072
+	uncompressed data, uncompressed metadata, uncompressed fragments,
+	uncompressed xattrs, uncompressed ids
+	duplicates are not removed
+Filesystem size 7310297.41 Kbytes (7138.96 Mbytes)
+	99.99% of uncompressed filesystem size (7310809.30 Kbytes)
+Inode table size 2445906 bytes (2388.58 Kbytes)
+	100.00% of uncompressed inode table size (2445906 bytes)
+Directory table size 2065342 bytes (2016.94 Kbytes)
+	100.00% of uncompressed directory table size (2065342 bytes)
+No duplicate files removed
+Number of inodes 49887
+Number of files 40751
+Number of fragments 3295
+Number of symbolic links 859
+Number of device nodes 0
+Number of fifo nodes 0
+Number of socket nodes 0
+Number of directories 8277
+Number of ids (unique uids + gids) 1
+Number of uids 1
+	root (0)
+Number of gids 1
+	root (0)
+-rw-r--r-- 1 user user 7485747200 Dec 10 00:38 /scratch/harness_run/images/vllm-multi-lora-cpu-backend.sqsh

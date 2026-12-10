@@ -1,0 +1,1 @@
+{"task":"vllm-multi-lora-cpu-backend","run":"val-base-vllm-multi-lora-cpu-backend","exit_code":1,"reward":0,"summary":"272 failed, 1409 deselected in 110.76s (0:01:50)"}

@@ -1,0 +1,16 @@
+id = "vllm-rpc-stale-worker-replies"
+layer = "Communication and storage"
+# The changed code is the request/reply channel between the engine process and
+# its worker processes (shared-memory message queue + the executor that uses it).
+# The executor file also belongs to the engine's execution management, hence:
+secondary_layer = "Runtime"
+kind = "Debug"
+size = "Multi-file"   # 2 source files, +101 / -40 lines
+source_repo = "https://github.com/vllm-project/vllm"
+source_change = "https://github.com/vllm-project/vllm/pull/70454"
+author_is_human = "Yes, as far as can be checked. Commit author is 'aoshen02 <aoshen@inferact.ai>' (not a bot account, no '[bot]' suffix); the data embedded in the pull request page says author.isAgent=false, authorAssociation=CONTRIBUTOR; two human co-authors are listed in the commit message; the description reports a manual reproduction on two GPUs. Whether the author used an AI assistant while writing cannot be checked from public data."
+base_commit = "49906af33c3aad007a901b8c422883dd08631593"
+fix_commit = "a7b9358da09ea2006237f08fe40ff229dc4d95ec"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

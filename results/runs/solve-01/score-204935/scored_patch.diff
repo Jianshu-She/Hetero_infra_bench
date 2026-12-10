@@ -1,0 +1,358 @@
+diff --git a/vllm/tool_parsers/kimi_k3_tool_parser.py b/vllm/tool_parsers/kimi_k3_tool_parser.py
+index f36a07b..4d46334 100644
+--- a/vllm/tool_parsers/kimi_k3_tool_parser.py
++++ b/vllm/tool_parsers/kimi_k3_tool_parser.py
+@@ -52,6 +52,7 @@ from vllm.entrypoints.openai.chat_completion.protocol import (
+ from vllm.entrypoints.openai.responses.protocol import ResponsesRequest
+ from vllm.exceptions import VLLMValidationError
+ from vllm.logger import init_logger
++from vllm.renderers.chat_utils import make_tool_call_id
+ from vllm.tokenizers import TokenizerLike
+ from vllm.tool_parsers.abstract_tool_parser import Tool, ToolParser
+ 
+@@ -69,6 +70,15 @@ def _partial_tag_overlap(text: str, tag: str) -> int:
+     return 0
+ 
+ 
++# Streaming states of the incremental `tools` channel scanner.
++_ST_BETWEEN = 0  # inside `tools`, no call open
++_ST_SKIP = 1  # inside a call without a tool name (dropped)
++_ST_IN_CALL = 2  # inside a named call, between arguments
++_ST_STRING = 3  # inside a string argument value (streamed)
++_ST_VALUE = 4  # inside a non-string argument value (buffered)
++_ST_DONE = 5  # the `tools` channel was closed
++
++
+ class KimiK3ToolParser(ToolParser):
+     supports_required_and_named = False
+     # Enables the vLLM-side XTML structural tag builder
+@@ -135,11 +145,50 @@ class KimiK3ToolParser(ToolParser):
+         )
+         self._call_close_re = re.compile(_C + r"\s*call\s*" + _S)
+ 
+-        # streaming state
++        # Streaming-only regexes (used with partial matching, so that text
++        # which may still become a marker is held back).
++        self._call_open_re = re.compile(
++            _O + r"\s*call\s+(?P<attrs>" + _TEXT_UNTIL_SEP + r")" + _S,
++            re.DOTALL,
++        )
++        self._in_call_re = re.compile(
++            r"(?P<close>"
++            + _C
++            + r"\s*call\s*"
++            + _S
++            + r")|(?P<open>"
++            + _O
++            + r"\s*argument\s+(?P<attrs>"
++            + _TEXT_UNTIL_SEP
++            + r")"
++            + _S
++            + r")",
++            re.DOTALL,
++        )
++        self._value_end_re = re.compile(
++            _C + r"\s*(?P<kind>argument|call|tools)\s*" + _S
++        )
++
++        # streaming state: response content
+         self._sent_content_idx = 0
++        # 0: recompute content on every chunk; 1: content is final;
++        # 2: content is final unless a response-open marker shows up later.
++        self._content_mode = 0
++        self._response_open_scan_idx = 0
++
++        # streaming state: tools channel scanner
+         self._sent_tool_call_count = 0
+-        self._stream_call_close_idx = 0
+-        self._stream_call_parse_idx = 0
++        self._stream_state = _ST_BETWEEN
++        # end of the tools-open marker, once it has been seen
++        self._stream_tools_start: int | None = None
++        # everything before this index was searched for the tools-close marker
++        self._stream_tools_close_idx = 0
++        # everything before this index was consumed by the scanner
++        self._stream_pos = 0
++        self._stream_call_index = -1
++        self._stream_arg_count = 0
++        self._stream_arg_key = ""
++        self._stream_value_start = 0
+ 
+         if not self.model_tokenizer:
+             raise ValueError(
+@@ -281,8 +330,23 @@ class KimiK3ToolParser(ToolParser):
+         #   <|open|> / response / <|sep|>Hi     -> emit only "Hi" after open closes
+         #   Hi<|open|> / tools / <|sep|>...     -> emit "Hi", hold the tools marker
+         #   Hi<|close|> / response / <|sep|>... -> emit "Hi", hold the close marker
+-        # Tool calls are even simpler: they are not emitted until a full
+-        # <|close|>call<|sep|> is present in current_text.
++        if self._content_mode == 1:
++            return None
++        if self._content_mode == 2:
++            # The tools channel has started and no response-open marker has
++            # been seen, so the result can only change if one appears now.
++            # Scan just the new text for it instead of redoing everything.
++            m_new = self._response_open_re.search(
++                current_text, self._response_open_scan_idx, partial=True
++            )
++            if m_new is None:
++                self._response_open_scan_idx = len(current_text)
++                return None
++            if m_new.partial:
++                self._response_open_scan_idx = m_new.start()
++                return None
++            self._content_mode = 0
++
+         m_open = self._response_open_re.search(current_text)
+         # In the normal chat path, the response-open marker may be consumed as
+         # the generation prefix. Then generated text starts directly with the
+@@ -290,6 +354,9 @@ class KimiK3ToolParser(ToolParser):
+         body_start = m_open.end() if m_open is not None else 0
+         m_tools = self._tools_open_re.search(current_text, body_start)
+         m_rclose = self._response_close_re.search(current_text, body_start)
++        if m_tools is not None:
++            # The sendable range is fixed from here on.
++            self._content_mode = 1 if m_open is not None else 2
+         tools_start = m_tools.start() if m_tools else -1
+         response_end = m_rclose.start() if m_rclose else -1
+ 
+@@ -358,6 +425,143 @@ class KimiK3ToolParser(ToolParser):
+                 tools_called=False, tool_calls=[], content=model_output
+             )
+ 
++    @staticmethod
++    def _emit(
++        out: dict[int, list],
++        index: int,
++        text: str,
++        name: str | None = None,
++    ) -> None:
++        entry = out.get(index)
++        if entry is None:
++            out[index] = [name, [text]]
++        else:
++            entry[1].append(text)
++
++    def _arg_prefix(self, key: str) -> str:
++        """Separator (if needed) plus the JSON-encoded key and `: `."""
++        prefix = ", " if self._stream_arg_count else ""
++        self._stream_arg_count += 1
++        return prefix + json.dumps(key, ensure_ascii=False) + ": "
++
++    def _scan_tools(
++        self, text: str, end: int, final: bool, out: dict[int, list]
++    ) -> None:
++        """Advance the tools-channel scanner over `text[self._stream_pos:end]`.
++
++        `final` means `text[:end]` is all there will ever be (the tools
++        channel was closed at `end`); otherwise the text may still grow, so
++        anything that could be the beginning of a marker is left unconsumed.
++        Text to send is collected in `out` (call index -> [name, pieces]).
++        """
++        partial = not final
++        while True:
++            state = self._stream_state
++            pos = self._stream_pos
++
++            if state == _ST_BETWEEN:
++                m = self._call_open_re.search(text, pos, end, partial=partial)
++                if m is None or m.partial:
++                    self._stream_pos = end if m is None else m.start()
++                    return
++                self._stream_pos = m.end()
++                tool_name = self._attrs(m["attrs"]).get("tool", "")
++                if not tool_name:
++                    self._stream_state = _ST_SKIP
++                    continue
++                self._stream_call_index = self._sent_tool_call_count
++                self._sent_tool_call_count += 1
++                self._stream_arg_count = 0
++                self._emit(out, self._stream_call_index, "{", tool_name)
++                self._stream_state = _ST_IN_CALL
++
++            elif state == _ST_SKIP:
++                m = self._call_close_re.search(text, pos, end, partial=partial)
++                if m is None or m.partial:
++                    self._stream_pos = end if m is None else m.start()
++                    return
++                self._stream_pos = m.end()
++                self._stream_state = _ST_BETWEEN
++
++            elif state == _ST_IN_CALL:
++                m = self._in_call_re.search(text, pos, end, partial=partial)
++                if m is None or m.partial:
++                    self._stream_pos = end if m is None else m.start()
++                    return
++                self._stream_pos = m.end()
++                # An argument opener whose terminating <|sep|> belongs to a
++                # call-close marker is not an opener: the call ends there.
++                if m["close"] is not None or (
++                    self._call_close_re.search(text, m.start(), m.end()) is not None
++                ):
++                    self._emit(out, self._stream_call_index, "}")
++                    self._stream_state = _ST_BETWEEN
++                    continue
++                arg_attrs = self._attrs(m["attrs"])
++                self._stream_arg_key = arg_attrs.get("key", "")
++                if arg_attrs.get("type", "string") == "string":
++                    self._emit(
++                        out,
++                        self._stream_call_index,
++                        self._arg_prefix(self._stream_arg_key) + '"',
++                    )
++                    self._stream_state = _ST_STRING
++                else:
++                    self._stream_value_start = m.end()
++                    self._stream_state = _ST_VALUE
++
++            elif state == _ST_STRING:
++                m = self._value_end_re.search(text, pos, end, partial=partial)
++                stop = end if m is None else m.start()
++                if stop > pos:
++                    # raw text -> inside of a JSON string
++                    self._emit(
++                        out,
++                        self._stream_call_index,
++                        json.dumps(text[pos:stop], ensure_ascii=False)[1:-1],
++                    )
++                if m is None or m.partial:
++                    self._stream_pos = stop
++                    return
++                self._stream_pos = m.end()
++                if m["kind"] == "argument":
++                    self._emit(out, self._stream_call_index, '"')
++                    self._stream_state = _ST_IN_CALL
++                else:
++                    self._emit(out, self._stream_call_index, '"}')
++                    self._stream_state = (
++                        _ST_BETWEEN if m["kind"] == "call" else _ST_DONE
++                    )
++
++            elif state == _ST_VALUE:
++                m = self._value_end_re.search(text, pos, end, partial=partial)
++                if m is None or m.partial:
++                    self._stream_pos = end if m is None else m.start()
++                    return
++                self._stream_pos = m.end()
++                if m["kind"] == "argument":
++                    raw_value = text[self._stream_value_start : m.start()]
++                    try:
++                        value = json.loads(raw_value)
++                    except (ValueError, RecursionError):
++                        value = raw_value
++                    self._emit(
++                        out,
++                        self._stream_call_index,
++                        self._arg_prefix(self._stream_arg_key)
++                        + json.dumps(value, ensure_ascii=False),
++                    )
++                    self._stream_state = _ST_IN_CALL
++                else:
++                    # the unfinished argument was never sent: drop it
++                    self._emit(out, self._stream_call_index, "}")
++                    self._stream_state = (
++                        _ST_BETWEEN if m["kind"] == "call" else _ST_DONE
++                    )
++
++            else:  # _ST_DONE
++                return
++
+     def extract_tool_calls_streaming(
+         self,
+         previous_text: str,
+@@ -369,42 +573,61 @@ class KimiK3ToolParser(ToolParser):
+         request: ChatCompletionRequest,
+     ) -> DeltaMessage | None:
+         content = self._extract_response_content(current_text)
+-        m_tools = self._tools_open_re.search(current_text)
+-        if m_tools is None:
+-            return DeltaMessage(content=content) if content else None
+ 
+-        self._stream_call_parse_idx = max(self._stream_call_parse_idx, m_tools.end())
+-        self._stream_call_close_idx = max(self._stream_call_close_idx, m_tools.end())
+-        new_calls: list[ToolCall] = []
+-        while True:
+-            m_close = self._call_close_re.search(
+-                current_text, self._stream_call_close_idx, partial=True
++        if self._stream_tools_start is None:
++            m_tools = self._tools_open_re.search(current_text)
++            if m_tools is None:
++                return DeltaMessage(content=content) if content else None
++            self._stream_tools_start = m_tools.end()
++            self._stream_pos = m_tools.end()
++            self._stream_tools_close_idx = m_tools.end()
++
++        out: dict[int, list] = {}
++        if self._stream_state != _ST_DONE:
++            # The tools-close marker ends the channel wherever it shows up
++            # (same as the non-streaming path), so look for it first.
++            m_end = self._tools_close_re.search(
++                current_text, self._stream_tools_close_idx, partial=True
+             )
+-            if m_close.partial:
+-                self._stream_call_close_idx = m_close.start()
+-                break
+-            self._stream_call_close_idx = m_close.end()
+-            for call_match in self._call_re.finditer(
+-                current_text, self._stream_call_parse_idx, m_close.end()
+-            ):
+-                tool_call = self._decode_call(call_match["attrs"], call_match["body"])
+-                if tool_call is not None:
+-                    new_calls.append(tool_call)
+-                self._stream_call_parse_idx = call_match.end()
+-
+-        if not new_calls:
++            if m_end is None or m_end.partial:
++                self._stream_tools_close_idx = (
++                    len(current_text) if m_end is None else m_end.start()
++                )
++                self._scan_tools(current_text, len(current_text), False, out)
++            else:
++                self._scan_tools(current_text, m_end.start(), True, out)
++                # close whatever call is still open
++                if self._stream_state == _ST_STRING:
++                    self._emit(out, self._stream_call_index, '"}')
++                elif self._stream_state in (_ST_IN_CALL, _ST_VALUE):
++                    self._emit(out, self._stream_call_index, "}")
++                self._stream_state = _ST_DONE
++                self._stream_pos = m_end.end()
++
++        if not out:
+             return DeltaMessage(content=content) if content else None
+ 
+-        deltas = [
+-            DeltaToolCall(
+-                index=self._sent_tool_call_count + i,
+-                id=tc.id,
+-                type="function",
+-                function=DeltaFunctionCall(
+-                    name=tc.function.name, arguments=tc.function.arguments
+-                ).model_dump(exclude_none=True),
+-            )
+-            for i, tc in enumerate(new_calls)
+-        ]
+-        self._sent_tool_call_count += len(new_calls)
++        deltas = []
++        for index, (name, pieces) in out.items():
++            arguments = "".join(pieces)
++            if name is not None:
++                deltas.append(
++                    DeltaToolCall(
++                        index=index,
++                        id=make_tool_call_id(),
++                        type="function",
++                        function=DeltaFunctionCall(
++                            name=name, arguments=arguments
++                        ).model_dump(exclude_none=True),
++                    )
++                )
++            else:
++                deltas.append(
++                    DeltaToolCall(
++                        index=index,
++                        function=DeltaFunctionCall(arguments=arguments).model_dump(
++                            exclude_none=True
++                        ),
++                    )
++                )
+         return DeltaMessage(content=content, tool_calls=deltas)

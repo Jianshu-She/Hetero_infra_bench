@@ -1,0 +1,386 @@
+diff --git a/vllm/tool_parsers/kimi_k3_tool_parser.py b/vllm/tool_parsers/kimi_k3_tool_parser.py
+index f36a07b..d6e300b 100644
+--- a/vllm/tool_parsers/kimi_k3_tool_parser.py
++++ b/vllm/tool_parsers/kimi_k3_tool_parser.py
+@@ -52,6 +52,7 @@ from vllm.entrypoints.openai.chat_completion.protocol import (
+ from vllm.entrypoints.openai.responses.protocol import ResponsesRequest
+ from vllm.exceptions import VLLMValidationError
+ from vllm.logger import init_logger
++from vllm.renderers.chat_utils import make_tool_call_id
+ from vllm.tokenizers import TokenizerLike
+ from vllm.tool_parsers.abstract_tool_parser import Tool, ToolParser
+ 
+@@ -59,6 +60,7 @@ logger = init_logger(__name__)
+ 
+ _O, _C, _S = r"<\|open\|>", r"<\|close\|>", r"<\|sep\|>"
+ _TEXT_UNTIL_SEP = r"(?:(?!" + _S + r").)*?"
++_OPEN_TAG, _CLOSE_TAG, _SEP_TAG = "<|open|>", "<|close|>", "<|sep|>"
+ 
+ 
+ def _partial_tag_overlap(text: str, tag: str) -> int:
+@@ -137,9 +139,27 @@ class KimiK3ToolParser(ToolParser):
+ 
+         # streaming state
+         self._sent_content_idx = 0
+-        self._sent_tool_call_count = 0
+-        self._stream_call_close_idx = 0
+-        self._stream_call_parse_idx = 0
++        # Incremental tool-call scanner: anchored at the end of the first
++        # complete `<|open|>tools<|sep|>` marker; each call scans only the
++        # text after `_st_pos`, so completed calls are never re-parsed.
++        self._st_started = False
++        self._st_pos = 0
++        self._st_phase = "tools"
++        self._st_next_index = 0
++        self._st_cur_index = -1
++        self._st_args_emitted = 0
++        self._st_key = ""
++        self._st_buf = ""
++        self._st_pieces: dict[int, str] = {}
++        self._st_delta_ids: dict[int, tuple[str, str]] = {}
++        # scanner sub-state (marker candidate in flight)
++        self._sc_node = "i0"
++        self._sc_buf = ""
++        self._sc_kw = ""
++        self._sc_kws: tuple[str, ...] = ()
++        self._sc_open = False
++        self._sc_sep = ""
++        self._sc_attrs = ""
+ 
+         if not self.model_tokenizer:
+             raise ValueError(
+@@ -358,6 +378,258 @@ class KimiK3ToolParser(ToolParser):
+                 tools_called=False, tool_calls=[], content=model_output
+             )
+ 
++    # ------------------------------------------------------------------
++    # Incremental streaming scanner for the `tools` channel.
++    #
++    # Anchored at the end of the first complete `<|open|>tools<|sep|>`,
++    # each invocation examines only the text after `_st_pos`, so completed
++    # calls are never re-parsed. Confirmed argument text is appended to
++    # `_st_pieces[index]`; concatenated over all invocations it reproduces
++    # `extract_tool_calls`' `arguments` for any complete, well-formed call,
++    # under any chunking. A marker candidate is held back (never emitted)
++    # until confirmed, so a chunk may split a marker anywhere and value
++    # text that merely resembles a marker start is emitted only once the
++    # following characters rule the marker out.
++    # ------------------------------------------------------------------
++
++    @staticmethod
++    def _st_escape(s: str) -> str:
++        # JSON escaping without the surrounding quotes; byte-identical to
++        # how `json.dumps(..., ensure_ascii=False)` escapes values.
++        return json.dumps(s, ensure_ascii=False)[1:-1]
++
++    def _st_phase_kws(self, tag_open: bool) -> tuple[str, ...]:
++        if self._st_phase in ("tools", "skip"):
++            return ("call",) if tag_open else ("tools", "call")
++        if self._st_phase == "call":
++            return ("argument",) if tag_open else ("call", "tools")
++        return () if tag_open else ("argument", "call", "tools")
++
++    def _st_add_piece(self, idx: int, s: str) -> None:
++        # Pieces are drained (and emitted) on every invocation, so an index
++        # may legitimately have no entry yet in the current one.
++        self._st_pieces[idx] = self._st_pieces.get(idx, "") + s
++
++    def _st_commit_held(self, buf: str) -> None:
++        # A marker candidate failed: commit the held region, which is value
++        # text (escaped) in the arg phases and garbage elsewhere. The caller
++        # resets the scanner sub-state and reprocesses the failing character.
++        if self._st_phase == "arg_str":
++            self._st_add_piece(self._st_cur_index, self._st_escape(buf))
++        elif self._st_phase == "arg_json":
++            self._st_buf += buf
++
++    def _st_call_open(self, attrs: str) -> None:
++        name = self._attrs(attrs).get("tool", "")
++        if not name:
++            # nameless call: wait for its close marker, emit nothing
++            self._st_phase = "skip"
++            return
++        idx = self._st_next_index
++        self._st_next_index += 1
++        self._st_cur_index = idx
++        self._st_args_emitted = 0
++        self._st_phase = "call"
++        self._st_pieces[idx] = "{"
++        self._st_delta_ids[idx] = (make_tool_call_id(), name)
++
++    def _st_arg_open(self, attrs: str) -> None:
++        a = self._attrs(attrs)
++        self._st_key = a.get("key", "")
++        if a.get("type", "string") == "string":
++            self._st_phase = "arg_str"
++            prefix = ", " if self._st_args_emitted else ""
++            self._st_add_piece(
++                self._st_cur_index,
++                prefix + json.dumps(self._st_key, ensure_ascii=False) + ': "',
++            )
++            self._st_args_emitted += 1
++        else:
++            self._st_phase = "arg_json"
++            self._st_buf = ""
++
++    def _st_arg_close(self) -> None:
++        if self._st_phase == "arg_json":
++            raw = self._st_buf
++            self._st_buf = ""
++            try:
++                value: object = json.loads(raw)
++            except json.JSONDecodeError:
++                value = raw
++            prefix = ", " if self._st_args_emitted else ""
++            self._st_add_piece(
++                self._st_cur_index,
++                prefix
++                + json.dumps(self._st_key, ensure_ascii=False)
++                + ": "
++                + json.dumps(value, ensure_ascii=False),
++            )
++            self._st_args_emitted += 1
++        else:
++            self._st_add_piece(self._st_cur_index, '"')
++            self._st_args_emitted += 1
++        self._st_phase = "call"
++
++    def _st_call_close(self) -> None:
++        if self._st_phase == "arg_str":
++            self._st_add_piece(self._st_cur_index, '"')
++        elif self._st_phase == "arg_json":
++            self._st_buf = ""
++        self._st_add_piece(self._st_cur_index, "}")
++        self._st_phase = "tools"
++
++    def _st_tools_close(self) -> None:
++        if self._st_phase == "arg_str":
++            self._st_add_piece(self._st_cur_index, '"')
++        elif self._st_phase == "arg_json":
++            self._st_buf = ""
++        if self._st_phase in ("call", "arg_str", "arg_json"):
++            self._st_add_piece(self._st_cur_index, "}")
++        self._st_phase = "done"
++
++    def _st_marker_done(self, tag_open: bool, kw: str, attrs: str) -> None:
++        if tag_open:
++            if kw == "call" and self._st_phase == "tools":
++                self._st_call_open(attrs)
++            elif kw == "argument" and self._st_phase == "call":
++                self._st_arg_open(attrs)
++        elif kw == "argument" and self._st_phase in ("arg_str", "arg_json"):
++            self._st_arg_close()
++        elif kw == "call":
++            if self._st_phase in ("call", "arg_str", "arg_json"):
++                self._st_call_close()
++            else:
++                # stray close-call (e.g. ends a skipped nameless call)
++                self._st_phase = "tools"
++        elif kw == "tools":
++            self._st_tools_close()
++
++    def _st_scan(self, text: str) -> None:
++        """Advance the scanner over `text[_st_pos:]` (O(new chars))."""
++        pos = self._st_pos
++        n = len(text)
++        node = self._sc_node
++        buf = self._sc_buf
++        kw = self._sc_kw
++        kws = self._sc_kws
++        sep = self._sc_sep
++        attrs = self._sc_attrs
++        run = ""  # consecutive confirmed string-arg chars (escape in batch)
++        while pos < n:
++            ch = text[pos]
++            if node == "i0":
++                if ch == "<":
++                    if run:
++                        self._st_add_piece(self._st_cur_index, self._st_escape(run))
++                        run = ""
++                    node, buf = "tag", "<"
++                elif self._st_phase == "arg_str":
++                    run += ch
++                elif self._st_phase == "arg_json":
++                    self._st_buf += ch
++                pos += 1
++            elif node == "tag":
++                nb = buf + ch
++                if _OPEN_TAG.startswith(nb) or _CLOSE_TAG.startswith(nb):
++                    buf = nb
++                    if nb in (_OPEN_TAG, _CLOSE_TAG):
++                        node = "ws1"
++                        kws = self._st_phase_kws(nb == _OPEN_TAG)
++                        self._sc_open = nb == _OPEN_TAG
++                    pos += 1
++                else:
++                    self._st_commit_held(buf)
++                    node, buf, kw, kws, sep = "i0", "", "", (), ""
++            elif node == "ws1":
++                if ch.isspace():
++                    buf += ch
++                    pos += 1
++                elif any(ch == k[0] for k in kws):
++                    node, kw = "kw", ch
++                    buf += ch
++                    pos += 1
++                else:
++                    self._st_commit_held(buf)
++                    node, buf, kw, kws, sep = "i0", "", "", (), ""
++            elif node == "kw":
++                if kw in kws:
++                    # keyword complete: `ch` is the character after it
++                    if self._sc_open:
++                        if ch.isspace():
++                            node = "ws3"
++                            buf += ch
++                            pos += 1
++                        else:
++                            self._st_commit_held(buf)
++                            node, buf, kw, kws, sep = "i0", "", "", (), ""
++                    elif ch.isspace():
++                        node = "ws2"
++                        buf += ch
++                        pos += 1
++                    elif ch == "<":
++                        node, sep = "sep", "<"
++                        buf += ch
++                        pos += 1
++                    else:
++                        self._st_commit_held(buf)
++                        node, buf, kw, kws, sep = "i0", "", "", (), ""
++                else:
++                    nk = kw + ch
++                    if any(k.startswith(nk) for k in kws):
++                        kw = nk
++                        buf += ch
++                        pos += 1
++                    else:
++                        self._st_commit_held(buf)
++                        node, buf, kw, kws, sep = "i0", "", "", (), ""
++            elif node == "ws2":
++                if ch.isspace():
++                    buf += ch
++                    pos += 1
++                elif ch == "<":
++                    node, sep = "sep", "<"
++                    buf += ch
++                    pos += 1
++                else:
++                    self._st_commit_held(buf)
++                    node, buf, kw, kws, sep = "i0", "", "", (), ""
++            elif node == "ws3":
++                if ch.isspace():
++                    buf += ch
++                    pos += 1
++                else:
++                    node, attrs = "attrs", ch
++                    buf += ch
++                    pos += 1
++            elif node == "attrs":
++                buf += ch
++                attrs += ch
++                if ch == ">" and attrs.endswith(_SEP_TAG):
++                    self._st_marker_done(True, kw, attrs[: -len(_SEP_TAG)])
++                    node, buf, kw, kws, sep, attrs = "i0", "", "", (), "", ""
++                pos += 1
++            elif node == "sep":
++                ns = sep + ch
++                if _SEP_TAG.startswith(ns):
++                    sep = ns
++                    buf += ch
++                    pos += 1
++                    if ns == _SEP_TAG:
++                        self._st_marker_done(False, kw, "")
++                        node, buf, kw, kws, sep = "i0", "", "", (), ""
++                else:
++                    self._st_commit_held(buf)
++                    node, buf, kw, kws, sep = "i0", "", "", (), ""
++        if run:
++            self._st_add_piece(self._st_cur_index, self._st_escape(run))
++        self._st_pos = pos
++        self._sc_node = node
++        self._sc_buf = buf
++        self._sc_kw = kw
++        self._sc_kws = kws
++        self._sc_sep = sep
++        self._sc_attrs = attrs
++
+     def extract_tool_calls_streaming(
+         self,
+         previous_text: str,
+@@ -373,38 +645,42 @@ class KimiK3ToolParser(ToolParser):
+         if m_tools is None:
+             return DeltaMessage(content=content) if content else None
+ 
+-        self._stream_call_parse_idx = max(self._stream_call_parse_idx, m_tools.end())
+-        self._stream_call_close_idx = max(self._stream_call_close_idx, m_tools.end())
+-        new_calls: list[ToolCall] = []
+-        while True:
+-            m_close = self._call_close_re.search(
+-                current_text, self._stream_call_close_idx, partial=True
+-            )
+-            if m_close.partial:
+-                self._stream_call_close_idx = m_close.start()
+-                break
+-            self._stream_call_close_idx = m_close.end()
+-            for call_match in self._call_re.finditer(
+-                current_text, self._stream_call_parse_idx, m_close.end()
+-            ):
+-                tool_call = self._decode_call(call_match["attrs"], call_match["body"])
+-                if tool_call is not None:
+-                    new_calls.append(tool_call)
+-                self._stream_call_parse_idx = call_match.end()
+-
+-        if not new_calls:
++        if not self._st_started:
++            self._st_started = True
++            self._st_pos = m_tools.end()
++        elif self._st_phase == "done":
++            # tools channel already closed: everything further is
++            # unrecoverable garbage, no more content can be sendable
++            self._st_pos = len(current_text)
+             return DeltaMessage(content=content) if content else None
+ 
+-        deltas = [
+-            DeltaToolCall(
+-                index=self._sent_tool_call_count + i,
+-                id=tc.id,
+-                type="function",
+-                function=DeltaFunctionCall(
+-                    name=tc.function.name, arguments=tc.function.arguments
+-                ).model_dump(exclude_none=True),
+-            )
+-            for i, tc in enumerate(new_calls)
+-        ]
+-        self._sent_tool_call_count += len(new_calls)
+-        return DeltaMessage(content=content, tool_calls=deltas)
++        self._st_scan(current_text)
++
++        pieces = self._st_pieces
++        self._st_pieces = {}
++        tool_calls = None
++        for idx in sorted(pieces):
++            first = self._st_delta_ids.pop(idx, None)
++            if first is not None:
++                delta_tool_call = DeltaToolCall(
++                    index=idx,
++                    id=first[0],
++                    type="function",
++                    function=DeltaFunctionCall(
++                        name=first[1], arguments=pieces[idx]
++                    ).model_dump(exclude_none=True),
++                )
++            else:
++                delta_tool_call = DeltaToolCall(
++                    index=idx,
++                    function=DeltaFunctionCall(arguments=pieces[idx]).model_dump(
++                        exclude_none=True
++                    ),
++                )
++            if tool_calls is None:
++                tool_calls = []
++            tool_calls.append(delta_tool_call)
++
++        if tool_calls is None:
++            return DeltaMessage(content=content) if content else None
++        return DeltaMessage(content=content, tool_calls=tool_calls)

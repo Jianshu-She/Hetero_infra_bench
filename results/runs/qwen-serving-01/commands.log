@@ -1,0 +1,1 @@
+2026-12-10T00:35:10Z git add -A -N . && git diff HEAD --binary -- . ":(exclude)tests"

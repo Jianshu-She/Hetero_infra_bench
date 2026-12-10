@@ -1,0 +1,7 @@
+patch: /scratch/harness_run/runs/qwen-vllm-multi-lora-cpu-backend-01/patch.diff (725 lines)
+diff --git a/vllm/executor/cpu_executor.py b/vllm/executor/cpu_executor.py
+diff --git a/vllm/lora/punica_wrapper/punica_cpu.py b/vllm/lora/punica_wrapper/punica_cpu.py
+diff --git a/vllm/lora/punica_wrapper/punica_selector.py b/vllm/lora/punica_wrapper/punica_selector.py
+diff --git a/vllm/worker/cpu_enc_dec_model_runner.py b/vllm/worker/cpu_enc_dec_model_runner.py
+diff --git a/vllm/worker/cpu_model_runner.py b/vllm/worker/cpu_model_runner.py
+diff --git a/vllm/worker/cpu_worker.py b/vllm/worker/cpu_worker.py

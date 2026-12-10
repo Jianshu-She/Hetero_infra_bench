@@ -1,0 +1,2 @@
+patch: /scratch/harness_run/runs/qwen-sglang-logit-bias-stage-speedup-02/patch.diff (359 lines)
+diff --git a/python/sglang/srt/sampling/logit_bias.py b/python/sglang/srt/sampling/logit_bias.py

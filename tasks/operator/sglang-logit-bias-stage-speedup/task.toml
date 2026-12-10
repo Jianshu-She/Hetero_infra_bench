@@ -1,0 +1,12 @@
+id = "sglang-logit-bias-stage-speedup"
+layer = "operator"
+kind = "optimize"
+size = "multi-file"   # 3 files in the reference: one new kernel file (132 lines), its registration, and the call site
+source_repo = "https://github.com/sgl-project/sglang"
+source_change = "https://github.com/sgl-project/sglang/pull/54025"
+author_is_human = "Yes. Author hnyls2002 (Liangsheng Yin), a project collaborator; the PR page's embedded author record says isAgent=false; the squash commit has a single author and no Co-authored-by trailer naming a model or bot (10 of the 19 other candidates inspected had such a trailer and were rejected). Not verified: whether the author used an assistant without declaring it. A 'claude' GitHub app appears on the PR page as a commenter, not as an author."
+base_commit = "042775c7133e5f0cca76c020e56ae6f10ffbf5bc"
+fix_commit = "886b79f1b960431721923b9341abb22858c0c3f8"
+hardware_required = "one accelerator"
+check = "tests and timing"
+validated = "yes"

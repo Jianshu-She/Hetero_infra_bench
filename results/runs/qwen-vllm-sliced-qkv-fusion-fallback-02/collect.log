@@ -1,0 +1,2 @@
+patch: /scratch/harness_run/runs/qwen-vllm-sliced-qkv-fusion-fallback-02/patch.diff (285 lines)
+diff --git a/vllm/compilation/passes/utility/split_coalescing.py b/vllm/compilation/passes/utility/split_coalescing.py

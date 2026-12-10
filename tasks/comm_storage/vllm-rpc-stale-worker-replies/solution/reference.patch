@@ -1,0 +1,280 @@
+diff --git a/vllm/distributed/device_communicators/shm_broadcast.py b/vllm/distributed/device_communicators/shm_broadcast.py
+index 17b4048645..0348a0d9d7 100644
+--- a/vllm/distributed/device_communicators/shm_broadcast.py
++++ b/vllm/distributed/device_communicators/shm_broadcast.py
+@@ -586,6 +586,7 @@ class MessageQueue:
+         self.local_reader_rank = -1
+         # rank does not matter for remote readers
+         self._is_remote_reader = False
++        self._pending_overflow = False
+ 
+         self.handle = Handle(
+             local_reader_ranks=local_reader_ranks,
+@@ -685,6 +686,7 @@ class MessageQueue:
+             self._spin_condition = None  # type: ignore
+ 
+         self.shutting_down = False
++        self._pending_overflow = False
+         self._close_zmq_on_collect(context)
+         return self
+ 
+@@ -891,6 +893,8 @@ class MessageQueue:
+         if self.shutting_down:
+             raise RuntimeError("cancelled")
+         if self._is_local_reader:
++            if self._pending_overflow:
++                return bool(self.local_socket.poll(timeout=0))
+             with self.buffer.get_metadata(self.current_idx) as metadata_buffer:
+                 return self._is_readable(metadata_buffer)
+         if self._is_remote_reader:
+@@ -907,6 +911,9 @@ class MessageQueue:
+         if self._is_remote_reader:
+             self.remote_socket.poll(timeout=REMOTE_POLL_WAIT_MS)
+             return
++        if self._pending_overflow:
++            self.local_socket.poll(timeout=REMOTE_POLL_WAIT_MS)
++            return
+         read_flag_idx = self.local_reader_rank + 1
+         monotonic = time.monotonic
+         with self.buffer.get_metadata(self.current_idx) as metadata_buffer:
+@@ -1025,22 +1032,26 @@ class MessageQueue:
+             # See ShmTensorArena.flush_releases for what this retires and why.
+             if self.tensor_arena is not None:
+                 self.tensor_arena.flush_releases()
+-            with self.acquire_read(timeout, indefinite) as buf:
+-                overflow = buf[0] == 1
+-                if not overflow:
+-                    offset = 3
+-                    buf_count = from_bytes_big(buf[1:offset])
+-                    all_buffers = []
+-                    for i in range(buf_count):
+-                        buf_offset = offset + 4
+-                        buf_len = from_bytes_big(buf[offset:buf_offset])
+-                        offset = buf_offset + buf_len
+-                        buffer = buf[buf_offset:offset]
+-                        # Out-of-band arrays may outlive this reusable ring slot.
+-                        all_buffers.append(buffer if i == 0 else bytearray(buffer))
+-                    obj = pickle.loads(all_buffers[0], buffers=all_buffers[1:])
+-            if overflow:
++            if not self._pending_overflow:
++                with self.acquire_read(timeout, indefinite) as buf:
++                    overflow = buf[0] == 1
++                    if not overflow:
++                        offset = 3
++                        buf_count = from_bytes_big(buf[1:offset])
++                        all_buffers = []
++                        for i in range(buf_count):
++                            buf_offset = offset + 4
++                            buf_len = from_bytes_big(buf[offset:buf_offset])
++                            offset = buf_offset + buf_len
++                            buffer = buf[buf_offset:offset]
++                            # Out-of-band arrays may outlive this reusable ring slot.
++                            all_buffers.append(buffer if i == 0 else bytearray(buffer))
++                        obj = pickle.loads(all_buffers[0], buffers=all_buffers[1:])
++                if overflow:
++                    self._pending_overflow = True
++            if self._pending_overflow:
+                 obj = MessageQueue.recv(self.local_socket, timeout)
++                self._pending_overflow = False
+         elif self._is_remote_reader:
+             obj = MessageQueue.recv(self.remote_socket, timeout)
+         else:
+diff --git a/vllm/v1/executor/multiproc_executor.py b/vllm/v1/executor/multiproc_executor.py
+index 2f7621f300..3b304b5eb5 100644
+--- a/vllm/v1/executor/multiproc_executor.py
++++ b/vllm/v1/executor/multiproc_executor.py
+@@ -149,6 +149,7 @@ class FutureWrapper(Future):
+ 
+ class MultiprocExecutor(Executor):
+     supports_pp: bool = True
++    _next_rpc_id: int = 0
+ 
+     def __init__(self, vllm_config: VllmConfig, monitor_workers: bool = True):
+         self.monitor_workers = monitor_workers
+@@ -520,24 +521,70 @@ class MultiprocExecutor(Executor):
+             send_method = method
+         else:
+             send_method = cloudpickle.dumps(method, protocol=pickle.HIGHEST_PROTOCOL)
+-        self.rpc_broadcast_mq.enqueue((send_method, args, kwargs, output_rank))
++        self._next_rpc_id += 1
++        call_id = self._next_rpc_id
++        self.rpc_broadcast_mq.enqueue((call_id, send_method, args, kwargs, output_rank))
+ 
+         response_mqs: Sequence[MessageQueue] = self.response_mqs
+         if output_rank is not None:
+             response_mqs = (response_mqs[output_rank],)
+ 
++        # Cache per-rank replies already dequeued by non-blocking poll().
++        received: list[tuple[WorkerProc.ResponseStatus, Any] | None] = [None] * len(
++            response_mqs
++        )
++
++        def response_ready() -> bool:
++            for i, mq in enumerate(response_mqs):
++                if received[i] is not None:
++                    continue
++                while mq.readable():
++                    try:
++                        resp_call_id, status, result = mq.dequeue(timeout=0.0)
++                    except TimeoutError:
++                        break
++                    if resp_call_id < call_id:
++                        continue
++                    received[i] = (status, result)
++                    break
++            if (
++                not self.vllm_config.parallel_config.enable_fault_tolerance
++                or self.is_failed
++            ):
++                for r in received:
++                    if r is None:
++                        return False
++                    if r[0] != WorkerProc.ResponseStatus.SUCCESS:
++                        return True
++                return True
++            return all(r is not None for r in received)
++
+         def get_response():
+             responses = []
+             has_failure = False
+ 
+-            for mq in response_mqs:
+-                dequeue_timeout = (
+-                    None if deadline is None else max(0.0, deadline - time.monotonic())
+-                )
+-                try:
+-                    status, result = mq.dequeue(timeout=dequeue_timeout)
+-                except TimeoutError as e:
+-                    raise TimeoutError(f"RPC call to {method} timed out.") from e
++            for i, mq in enumerate(response_mqs):
++                if (cached := received[i]) is not None:
++                    status, result = cached
++                else:
++                    while True:
++                        dequeue_timeout = (
++                            None
++                            if deadline is None
++                            else max(0.0, deadline - time.monotonic())
++                        )
++                        try:
++                            resp_call_id, status, result = mq.dequeue(
++                                timeout=dequeue_timeout
++                            )
++                        except TimeoutError as e:
++                            raise TimeoutError(
++                                f"RPC call to {method} timed out."
++                            ) from e
++                        if resp_call_id < call_id:
++                            continue
++                        received[i] = (status, result)
++                        break
+ 
+                 if status == WorkerProc.ResponseStatus.FAILURE_WITH_KV_OUTPUT:
+                     if (
+@@ -581,8 +628,8 @@ class MultiprocExecutor(Executor):
+             return responses[0] if output_rank is not None else responses
+ 
+         def wait_for_response(pending: Sized, deadline: float) -> None:
+-            for mq in response_mqs:
+-                if not mq.readable():
++            for i, mq in enumerate(response_mqs):
++                if received[i] is None and not mq.readable():
+                     mq.spin_until_readable(pending, deadline)
+                     return
+ 
+@@ -590,7 +637,7 @@ class MultiprocExecutor(Executor):
+             self.futures_queue,
+             get_response=get_response,
+             aggregate=aggregate,
+-            response_ready=lambda: all(mq.readable() for mq in response_mqs),
++            response_ready=response_ready,
+             wait_for_response=wait_for_response,
+         )
+ 
+@@ -1136,7 +1183,7 @@ class WorkerProc:
+         FAILURE = auto()
+         FAILURE_WITH_KV_OUTPUT = auto()
+ 
+-    def enqueue_output(self, output: Any):
++    def enqueue_output(self, output: Any, call_id: int = 0):
+         """Prepares output from the worker and enqueues it to the
+         worker_response_mq. If the output is an Exception, it is
+         converted to a FAILURE response.
+@@ -1156,26 +1203,27 @@ class WorkerProc:
+                     output = e
+ 
+         if isinstance(output, ExceptionWithKVConnectorOutput):
+-            result: tuple[WorkerProc.ResponseStatus, Any] = (
++            result: tuple[int, WorkerProc.ResponseStatus, Any] = (
++                call_id,
+                 WorkerProc.ResponseStatus.FAILURE_WITH_KV_OUTPUT,
+                 output.kv_connector_output,
+             )
+         elif isinstance(output, Exception):
+-            result = (WorkerProc.ResponseStatus.FAILURE, str(output))
++            result = (call_id, WorkerProc.ResponseStatus.FAILURE, str(output))
+         else:
+-            result = (WorkerProc.ResponseStatus.SUCCESS, output)
++            result = (call_id, WorkerProc.ResponseStatus.SUCCESS, output)
+         if (response_mq := self.worker_response_mq) is not None:
+             response_mq.enqueue(result)
+ 
+-    def handle_output(self, output: Any):
++    def handle_output(self, output: Any, call_id: int = 0):
+         """Handles output from the worker. If async scheduling is enabled,
+         it is passed to the async_output_busy_loop thread. Otherwise, it is
+         enqueued directly to the worker_response_mq.
+         """
+         if self.use_async_scheduling:
+-            self.async_output_queue.put(output)
++            self.async_output_queue.put((call_id, output))
+         else:
+-            self.enqueue_output(output)
++            self.enqueue_output(output, call_id)
+ 
+     def async_output_busy_loop(self):
+         """Entrypoint for the thread which handles outputs asynchronously."""
+@@ -1191,8 +1239,8 @@ class WorkerProc:
+             current_platform.set_device(self.worker.device)
+ 
+         while True:
+-            output = self.async_output_queue.get()
+-            self.enqueue_output(output)
++            call_id, output = self.async_output_queue.get()
++            self.enqueue_output(output, call_id)
+ 
+     def worker_busy_loop(self):
+         """Main busy loop for Multiprocessing Workers."""
+@@ -1214,10 +1262,12 @@ class WorkerProc:
+ 
+     def _execute_worker_rpc(
+         self,
+-        rpc_request: tuple[str | bytes, tuple[Any, ...], dict[str, Any], int | None],
++        rpc_request: tuple[
++            int, str | bytes, tuple[Any, ...], dict[str, Any], int | None
++        ],
+     ) -> None:
+         """Execute one RPC in a separate frame from the dequeue loop."""
+-        method, args, kwargs, output_rank = rpc_request
++        call_id, method, args, kwargs, output_rank = rpc_request
+         try:
+             if isinstance(method, str):
+                 func = getattr(self.worker, method)
+@@ -1233,7 +1283,7 @@ class WorkerProc:
+             watchdog.feed()
+ 
+             if output_rank is None or self.rank == output_rank:
+-                self.handle_output(output)
++                self.handle_output(output, call_id)
+         except Exception as e:
+             # Notes have been introduced in python 3.11
+             if hasattr(e, "add_note"):
+@@ -1242,7 +1292,7 @@ class WorkerProc:
+             # enqueue_output converts the exception to a FAILURE response
+             # containing its string representation before transport.
+             if output_rank is None or self.rank == output_rank:
+-                self.handle_output(e)
++                self.handle_output(e, call_id)
+ 
+     @staticmethod
+     def setup_proc_title_and_log_prefix(enable_ep: bool) -> None:

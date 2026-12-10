@@ -1,0 +1,41 @@
+
+==================================== ERRORS ====================================
+___________________ ERROR collecting test_nvfp4_embedding.py ___________________
+ImportError while importing test module '/tmp/tmp.XHB73UMF6P/test_nvfp4_embedding.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_nvfp4_embedding.py:7: in <module>
+    from sglang.srt.layers.quantization.modelopt_quant import (
+E   ImportError: cannot import name 'ModelOptNvFp4EmbeddingMethod' from 'sglang.srt.layers.quantization.modelopt_quant' (/workspace/repo/python/sglang/srt/layers/quantization/modelopt_quant.py)
+______________ ERROR collecting test_nvfp4_embedding_dispatch.py _______________
+ImportError while importing test module '/tmp/tmp.XHB73UMF6P/test_nvfp4_embedding_dispatch.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_nvfp4_embedding_dispatch.py:16: in <module>
+    from sglang.srt.layers.quantization.modelopt_quant import (
+E   ImportError: cannot import name 'ModelOptNvFp4EmbeddingMethod' from 'sglang.srt.layers.quantization.modelopt_quant' (/workspace/repo/python/sglang/srt/layers/quantization/modelopt_quant.py)
+=============================== warnings summary ===============================
+../../opt/venv/lib/python3.12/site-packages/torch/jit/_script.py:365: 14 warnings
+  /opt/venv/lib/python3.12/site-packages/torch/jit/_script.py:365: DeprecationWarning: `torch.jit.script_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+../../workspace/repo/python/sglang/srt/layers/quantization/awq/awq.py:52
+  /workspace/repo/python/sglang/srt/layers/quantization/awq/awq.py:52: UserWarning: Only CUDA, HIP and XPU support AWQ currently.
+    warnings.warn(f"Only CUDA, HIP and XPU support AWQ currently.")
+
+../../workspace/repo/python/sglang/srt/layers/quantization/gguf.py:69
+  /workspace/repo/python/sglang/srt/layers/quantization/gguf.py:69: UserWarning: Only CUDA, MUSA and NPU support GGUF quantization currently.
+    warnings.warn(f"Only CUDA, MUSA and NPU support GGUF quantization currently.")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+ERROR test_nvfp4_embedding.py
+ERROR test_nvfp4_embedding_dispatch.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!!
+16 warnings, 2 errors in 15.54s

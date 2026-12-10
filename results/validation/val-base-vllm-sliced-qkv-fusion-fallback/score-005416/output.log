@@ -1,0 +1,3573 @@
+/tmp/w/vllm/tests/compile/backend.py:46: PytestCollectionWarning: cannot collect test class 'TestBackend' because it has a __init__ constructor (from: tests/compile/passes/test_hidden_sliced_qkv_partition.py)
+  class TestBackend:
+..FF..FF..FF..FF.F.F...............FFF....                               [100%]
+=================================== FAILURES ===================================
+________________ test_qk_norm_rope_is_fused[dtype0-True-slices] ________________
+
+qkv_form = 'slices', is_neox = True, dtype = torch.bfloat16
+
+    @needs_gpu
+    @pytest.mark.parametrize("qkv_form", QKV_FORMS)
+    @pytest.mark.parametrize("is_neox", [True, False])
+    @pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float16])
+    def test_qk_norm_rope_is_fused(qkv_form, is_neox, dtype):
+        if not hasattr(torch.ops._C, "fused_qk_norm_rope"):
+            pytest.skip("fused_qk_norm_rope custom op not available")
+    
+        torch.set_default_device(current_platform.device_type)
+        torch.set_default_dtype(dtype)
+        torch.manual_seed(0)
+    
+        vllm_config = VllmConfig(
+            model_config=ModelConfig(dtype=dtype),
+            compilation_config=CompilationConfig(
+                mode=CompilationMode.VLLM_COMPILE,
+                custom_ops=["+rms_norm", "+rotary_embedding"],
+                pass_config=PassConfig(
+                    enable_qk_norm_rope_fusion=True,
+                    eliminate_noops=True,
+                ),
+            ),
+        )
+    
+        with (
+            set_current_vllm_config(vllm_config),
+            vllm_config.kernel_config.ir_op_priority.set_priority(),
+        ):
+            model = QKNormRoPEModel(
+                num_heads=16,
+                num_kv_heads=4,
+                head_dim=128,
+                eps=1e-6,
+                is_neox=is_neox,
+                vllm_config=vllm_config,
+                dtype=dtype,
+                qkv_form=qkv_form,
+            )
+    
+            # The order in which vLLM runs these passes.
+            backend = TestBackend(
+                NoOpEliminationPass(vllm_config),
+                SplitCoalescingPass(vllm_config),
+                QKNormRoPEFusionPass(vllm_config),
+                PostCleanupPass(vllm_config),
+            )
+            # Reference run: same module, compiled without the optimisation passes.
+            backend_plain = TestBackend(
+                NoOpEliminationPass(vllm_config), PostCleanupPass(vllm_config)
+            )
+    
+            num_tokens = 5
+            qkv = torch.randn(num_tokens, model.q_size + 2 * model.kv_size)
+            pos = torch.arange(num_tokens, dtype=torch.long, device=qkv.device)
+            qkv_plain, pos_plain = qkv.clone(), pos.clone()
+    
+            torch._dynamo.mark_dynamic(qkv, 0)
+            torch._dynamo.mark_dynamic(pos, 0)
+            out = torch.compile(model, backend=backend)(qkv, pos)
+    
+            torch._dynamo.mark_dynamic(qkv_plain, 0)
+            torch._dynamo.mark_dynamic(pos_plain, 0)
+            out_plain = torch.compile(model, backend=backend_plain)(qkv_plain, pos_plain)
+    
+            # Behaviour: same numbers as the unoptimised module (the fused kernel
+            # rounds slightly differently in half precision).
+            tol = 2e-3 if dtype == torch.float16 else 1e-2
+            for name, a, b in zip("qkv", out_plain, out):
+                assert a.shape == b.shape, name
+                torch.testing.assert_close(a, b, atol=tol, rtol=tol, msg=f"{name} differs")
+    
+            # Property: the fused operation is really used, and the separate
+            # rotary-embedding call it replaces is gone.
+>           assert backend.op_count(FUSED_QK_ROPE_OP) == 1, (
+                f"qkv_form={qkv_form}: the fused QK-norm + RoPE operation is not "
+                "in the final graph; the slow separate operations are still used"
+            )
+E           AssertionError: qkv_form=slices: the fused QK-norm + RoPE operation is not in the final graph; the slow separate operations are still used
+E           assert 0 == 1
+E            +  where 0 = op_count(FUSED_QK_ROPE_OP)
+E            +    where op_count = <tests.compile.backend.TestBackend object at 0x148b15af5bb0>.op_count
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:230: AssertionError
+------------------------------ Captured log call -------------------------------
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:5400 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350
+___________ test_qk_norm_rope_is_fused[dtype0-True-slices_any_order] ___________
+
+qkv_form = 'slices_any_order', is_neox = True, dtype = torch.bfloat16
+
+    @needs_gpu
+    @pytest.mark.parametrize("qkv_form", QKV_FORMS)
+    @pytest.mark.parametrize("is_neox", [True, False])
+    @pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float16])
+    def test_qk_norm_rope_is_fused(qkv_form, is_neox, dtype):
+        if not hasattr(torch.ops._C, "fused_qk_norm_rope"):
+            pytest.skip("fused_qk_norm_rope custom op not available")
+    
+        torch.set_default_device(current_platform.device_type)
+        torch.set_default_dtype(dtype)
+        torch.manual_seed(0)
+    
+        vllm_config = VllmConfig(
+            model_config=ModelConfig(dtype=dtype),
+            compilation_config=CompilationConfig(
+                mode=CompilationMode.VLLM_COMPILE,
+                custom_ops=["+rms_norm", "+rotary_embedding"],
+                pass_config=PassConfig(
+                    enable_qk_norm_rope_fusion=True,
+                    eliminate_noops=True,
+                ),
+            ),
+        )
+    
+        with (
+            set_current_vllm_config(vllm_config),
+            vllm_config.kernel_config.ir_op_priority.set_priority(),
+        ):
+            model = QKNormRoPEModel(
+                num_heads=16,
+                num_kv_heads=4,
+                head_dim=128,
+                eps=1e-6,
+                is_neox=is_neox,
+                vllm_config=vllm_config,
+                dtype=dtype,
+                qkv_form=qkv_form,
+            )
+    
+            # The order in which vLLM runs these passes.
+            backend = TestBackend(
+                NoOpEliminationPass(vllm_config),
+                SplitCoalescingPass(vllm_config),
+                QKNormRoPEFusionPass(vllm_config),
+                PostCleanupPass(vllm_config),
+            )
+            # Reference run: same module, compiled without the optimisation passes.
+            backend_plain = TestBackend(
+                NoOpEliminationPass(vllm_config), PostCleanupPass(vllm_config)
+            )
+    
+            num_tokens = 5
+            qkv = torch.randn(num_tokens, model.q_size + 2 * model.kv_size)
+            pos = torch.arange(num_tokens, dtype=torch.long, device=qkv.device)
+            qkv_plain, pos_plain = qkv.clone(), pos.clone()
+    
+            torch._dynamo.mark_dynamic(qkv, 0)
+            torch._dynamo.mark_dynamic(pos, 0)
+            out = torch.compile(model, backend=backend)(qkv, pos)
+    
+            torch._dynamo.mark_dynamic(qkv_plain, 0)
+            torch._dynamo.mark_dynamic(pos_plain, 0)
+            out_plain = torch.compile(model, backend=backend_plain)(qkv_plain, pos_plain)
+    
+            # Behaviour: same numbers as the unoptimised module (the fused kernel
+            # rounds slightly differently in half precision).
+            tol = 2e-3 if dtype == torch.float16 else 1e-2
+            for name, a, b in zip("qkv", out_plain, out):
+                assert a.shape == b.shape, name
+                torch.testing.assert_close(a, b, atol=tol, rtol=tol, msg=f"{name} differs")
+    
+            # Property: the fused operation is really used, and the separate
+            # rotary-embedding call it replaces is gone.
+>           assert backend.op_count(FUSED_QK_ROPE_OP) == 1, (
+                f"qkv_form={qkv_form}: the fused QK-norm + RoPE operation is not "
+                "in the final graph; the slow separate operations are still used"
+            )
+E           AssertionError: qkv_form=slices_any_order: the fused QK-norm + RoPE operation is not in the final graph; the slow separate operations are still used
+E           assert 0 == 1
+E            +  where 0 = op_count(FUSED_QK_ROPE_OP)
+E            +    where op_count = <tests.compile.backend.TestBackend object at 0x148ae83be600>.op_count
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:230: AssertionError
+------------------------------ Captured log call -------------------------------
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:5400 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350
+_______________ test_qk_norm_rope_is_fused[dtype0-False-slices] ________________
+
+qkv_form = 'slices', is_neox = False, dtype = torch.bfloat16
+
+    @needs_gpu
+    @pytest.mark.parametrize("qkv_form", QKV_FORMS)
+    @pytest.mark.parametrize("is_neox", [True, False])
+    @pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float16])
+    def test_qk_norm_rope_is_fused(qkv_form, is_neox, dtype):
+        if not hasattr(torch.ops._C, "fused_qk_norm_rope"):
+            pytest.skip("fused_qk_norm_rope custom op not available")
+    
+        torch.set_default_device(current_platform.device_type)
+        torch.set_default_dtype(dtype)
+        torch.manual_seed(0)
+    
+        vllm_config = VllmConfig(
+            model_config=ModelConfig(dtype=dtype),
+            compilation_config=CompilationConfig(
+                mode=CompilationMode.VLLM_COMPILE,
+                custom_ops=["+rms_norm", "+rotary_embedding"],
+                pass_config=PassConfig(
+                    enable_qk_norm_rope_fusion=True,
+                    eliminate_noops=True,
+                ),
+            ),
+        )
+    
+        with (
+            set_current_vllm_config(vllm_config),
+            vllm_config.kernel_config.ir_op_priority.set_priority(),
+        ):
+            model = QKNormRoPEModel(
+                num_heads=16,
+                num_kv_heads=4,
+                head_dim=128,
+                eps=1e-6,
+                is_neox=is_neox,
+                vllm_config=vllm_config,
+                dtype=dtype,
+                qkv_form=qkv_form,
+            )
+    
+            # The order in which vLLM runs these passes.
+            backend = TestBackend(
+                NoOpEliminationPass(vllm_config),
+                SplitCoalescingPass(vllm_config),
+                QKNormRoPEFusionPass(vllm_config),
+                PostCleanupPass(vllm_config),
+            )
+            # Reference run: same module, compiled without the optimisation passes.
+            backend_plain = TestBackend(
+                NoOpEliminationPass(vllm_config), PostCleanupPass(vllm_config)
+            )
+    
+            num_tokens = 5
+            qkv = torch.randn(num_tokens, model.q_size + 2 * model.kv_size)
+            pos = torch.arange(num_tokens, dtype=torch.long, device=qkv.device)
+            qkv_plain, pos_plain = qkv.clone(), pos.clone()
+    
+            torch._dynamo.mark_dynamic(qkv, 0)
+            torch._dynamo.mark_dynamic(pos, 0)
+            out = torch.compile(model, backend=backend)(qkv, pos)
+    
+            torch._dynamo.mark_dynamic(qkv_plain, 0)
+            torch._dynamo.mark_dynamic(pos_plain, 0)
+            out_plain = torch.compile(model, backend=backend_plain)(qkv_plain, pos_plain)
+    
+            # Behaviour: same numbers as the unoptimised module (the fused kernel
+            # rounds slightly differently in half precision).
+            tol = 2e-3 if dtype == torch.float16 else 1e-2
+            for name, a, b in zip("qkv", out_plain, out):
+                assert a.shape == b.shape, name
+                torch.testing.assert_close(a, b, atol=tol, rtol=tol, msg=f"{name} differs")
+    
+            # Property: the fused operation is really used, and the separate
+            # rotary-embedding call it replaces is gone.
+>           assert backend.op_count(FUSED_QK_ROPE_OP) == 1, (
+                f"qkv_form={qkv_form}: the fused QK-norm + RoPE operation is not "
+                "in the final graph; the slow separate operations are still used"
+            )
+E           AssertionError: qkv_form=slices: the fused QK-norm + RoPE operation is not in the final graph; the slow separate operations are still used
+E           assert 0 == 1
+E            +  where 0 = op_count(FUSED_QK_ROPE_OP)
+E            +    where op_count = <tests.compile.backend.TestBackend object at 0x148abd9c2ed0>.op_count
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:230: AssertionError
+------------------------------ Captured log call -------------------------------
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:5400 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350
+__________ test_qk_norm_rope_is_fused[dtype0-False-slices_any_order] ___________
+
+qkv_form = 'slices_any_order', is_neox = False, dtype = torch.bfloat16
+
+    @needs_gpu
+    @pytest.mark.parametrize("qkv_form", QKV_FORMS)
+    @pytest.mark.parametrize("is_neox", [True, False])
+    @pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float16])
+    def test_qk_norm_rope_is_fused(qkv_form, is_neox, dtype):
+        if not hasattr(torch.ops._C, "fused_qk_norm_rope"):
+            pytest.skip("fused_qk_norm_rope custom op not available")
+    
+        torch.set_default_device(current_platform.device_type)
+        torch.set_default_dtype(dtype)
+        torch.manual_seed(0)
+    
+        vllm_config = VllmConfig(
+            model_config=ModelConfig(dtype=dtype),
+            compilation_config=CompilationConfig(
+                mode=CompilationMode.VLLM_COMPILE,
+                custom_ops=["+rms_norm", "+rotary_embedding"],
+                pass_config=PassConfig(
+                    enable_qk_norm_rope_fusion=True,
+                    eliminate_noops=True,
+                ),
+            ),
+        )
+    
+        with (
+            set_current_vllm_config(vllm_config),
+            vllm_config.kernel_config.ir_op_priority.set_priority(),
+        ):
+            model = QKNormRoPEModel(
+                num_heads=16,
+                num_kv_heads=4,
+                head_dim=128,
+                eps=1e-6,
+                is_neox=is_neox,
+                vllm_config=vllm_config,
+                dtype=dtype,
+                qkv_form=qkv_form,
+            )
+    
+            # The order in which vLLM runs these passes.
+            backend = TestBackend(
+                NoOpEliminationPass(vllm_config),
+                SplitCoalescingPass(vllm_config),
+                QKNormRoPEFusionPass(vllm_config),
+                PostCleanupPass(vllm_config),
+            )
+            # Reference run: same module, compiled without the optimisation passes.
+            backend_plain = TestBackend(
+                NoOpEliminationPass(vllm_config), PostCleanupPass(vllm_config)
+            )
+    
+            num_tokens = 5
+            qkv = torch.randn(num_tokens, model.q_size + 2 * model.kv_size)
+            pos = torch.arange(num_tokens, dtype=torch.long, device=qkv.device)
+            qkv_plain, pos_plain = qkv.clone(), pos.clone()
+    
+            torch._dynamo.mark_dynamic(qkv, 0)
+            torch._dynamo.mark_dynamic(pos, 0)
+            out = torch.compile(model, backend=backend)(qkv, pos)
+    
+            torch._dynamo.mark_dynamic(qkv_plain, 0)
+            torch._dynamo.mark_dynamic(pos_plain, 0)
+            out_plain = torch.compile(model, backend=backend_plain)(qkv_plain, pos_plain)
+    
+            # Behaviour: same numbers as the unoptimised module (the fused kernel
+            # rounds slightly differently in half precision).
+            tol = 2e-3 if dtype == torch.float16 else 1e-2
+            for name, a, b in zip("qkv", out_plain, out):
+                assert a.shape == b.shape, name
+                torch.testing.assert_close(a, b, atol=tol, rtol=tol, msg=f"{name} differs")
+    
+            # Property: the fused operation is really used, and the separate
+            # rotary-embedding call it replaces is gone.
+>           assert backend.op_count(FUSED_QK_ROPE_OP) == 1, (
+                f"qkv_form={qkv_form}: the fused QK-norm + RoPE operation is not "
+                "in the final graph; the slow separate operations are still used"
+            )
+E           AssertionError: qkv_form=slices_any_order: the fused QK-norm + RoPE operation is not in the final graph; the slow separate operations are still used
+E           assert 0 == 1
+E            +  where 0 = op_count(FUSED_QK_ROPE_OP)
+E            +    where op_count = <tests.compile.backend.TestBackend object at 0x148ab88e4500>.op_count
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:230: AssertionError
+------------------------------ Captured log call -------------------------------
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:5400 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350
+________________ test_qk_norm_rope_is_fused[dtype1-True-slices] ________________
+
+qkv_form = 'slices', is_neox = True, dtype = torch.float16
+
+    @needs_gpu
+    @pytest.mark.parametrize("qkv_form", QKV_FORMS)
+    @pytest.mark.parametrize("is_neox", [True, False])
+    @pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float16])
+    def test_qk_norm_rope_is_fused(qkv_form, is_neox, dtype):
+        if not hasattr(torch.ops._C, "fused_qk_norm_rope"):
+            pytest.skip("fused_qk_norm_rope custom op not available")
+    
+        torch.set_default_device(current_platform.device_type)
+        torch.set_default_dtype(dtype)
+        torch.manual_seed(0)
+    
+        vllm_config = VllmConfig(
+            model_config=ModelConfig(dtype=dtype),
+            compilation_config=CompilationConfig(
+                mode=CompilationMode.VLLM_COMPILE,
+                custom_ops=["+rms_norm", "+rotary_embedding"],
+                pass_config=PassConfig(
+                    enable_qk_norm_rope_fusion=True,
+                    eliminate_noops=True,
+                ),
+            ),
+        )
+    
+        with (
+            set_current_vllm_config(vllm_config),
+            vllm_config.kernel_config.ir_op_priority.set_priority(),
+        ):
+            model = QKNormRoPEModel(
+                num_heads=16,
+                num_kv_heads=4,
+                head_dim=128,
+                eps=1e-6,
+                is_neox=is_neox,
+                vllm_config=vllm_config,
+                dtype=dtype,
+                qkv_form=qkv_form,
+            )
+    
+            # The order in which vLLM runs these passes.
+            backend = TestBackend(
+                NoOpEliminationPass(vllm_config),
+                SplitCoalescingPass(vllm_config),
+                QKNormRoPEFusionPass(vllm_config),
+                PostCleanupPass(vllm_config),
+            )
+            # Reference run: same module, compiled without the optimisation passes.
+            backend_plain = TestBackend(
+                NoOpEliminationPass(vllm_config), PostCleanupPass(vllm_config)
+            )
+    
+            num_tokens = 5
+            qkv = torch.randn(num_tokens, model.q_size + 2 * model.kv_size)
+            pos = torch.arange(num_tokens, dtype=torch.long, device=qkv.device)
+            qkv_plain, pos_plain = qkv.clone(), pos.clone()
+    
+            torch._dynamo.mark_dynamic(qkv, 0)
+            torch._dynamo.mark_dynamic(pos, 0)
+            out = torch.compile(model, backend=backend)(qkv, pos)
+    
+            torch._dynamo.mark_dynamic(qkv_plain, 0)
+            torch._dynamo.mark_dynamic(pos_plain, 0)
+            out_plain = torch.compile(model, backend=backend_plain)(qkv_plain, pos_plain)
+    
+            # Behaviour: same numbers as the unoptimised module (the fused kernel
+            # rounds slightly differently in half precision).
+            tol = 2e-3 if dtype == torch.float16 else 1e-2
+            for name, a, b in zip("qkv", out_plain, out):
+                assert a.shape == b.shape, name
+                torch.testing.assert_close(a, b, atol=tol, rtol=tol, msg=f"{name} differs")
+    
+            # Property: the fused operation is really used, and the separate
+            # rotary-embedding call it replaces is gone.
+>           assert backend.op_count(FUSED_QK_ROPE_OP) == 1, (
+                f"qkv_form={qkv_form}: the fused QK-norm + RoPE operation is not "
+                "in the final graph; the slow separate operations are still used"
+            )
+E           AssertionError: qkv_form=slices: the fused QK-norm + RoPE operation is not in the final graph; the slow separate operations are still used
+E           assert 0 == 1
+E            +  where 0 = op_count(FUSED_QK_ROPE_OP)
+E            +    where op_count = <tests.compile.backend.TestBackend object at 0x148ab870f470>.op_count
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:230: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.config.model:model.py:2442 Casting torch.bfloat16 to torch.float16.
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:5400 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350
+___________ test_qk_norm_rope_is_fused[dtype1-True-slices_any_order] ___________
+
+qkv_form = 'slices_any_order', is_neox = True, dtype = torch.float16
+
+    @needs_gpu
+    @pytest.mark.parametrize("qkv_form", QKV_FORMS)
+    @pytest.mark.parametrize("is_neox", [True, False])
+    @pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float16])
+    def test_qk_norm_rope_is_fused(qkv_form, is_neox, dtype):
+        if not hasattr(torch.ops._C, "fused_qk_norm_rope"):
+            pytest.skip("fused_qk_norm_rope custom op not available")
+    
+        torch.set_default_device(current_platform.device_type)
+        torch.set_default_dtype(dtype)
+        torch.manual_seed(0)
+    
+        vllm_config = VllmConfig(
+            model_config=ModelConfig(dtype=dtype),
+            compilation_config=CompilationConfig(
+                mode=CompilationMode.VLLM_COMPILE,
+                custom_ops=["+rms_norm", "+rotary_embedding"],
+                pass_config=PassConfig(
+                    enable_qk_norm_rope_fusion=True,
+                    eliminate_noops=True,
+                ),
+            ),
+        )
+    
+        with (
+            set_current_vllm_config(vllm_config),
+            vllm_config.kernel_config.ir_op_priority.set_priority(),
+        ):
+            model = QKNormRoPEModel(
+                num_heads=16,
+                num_kv_heads=4,
+                head_dim=128,
+                eps=1e-6,
+                is_neox=is_neox,
+                vllm_config=vllm_config,
+                dtype=dtype,
+                qkv_form=qkv_form,
+            )
+    
+            # The order in which vLLM runs these passes.
+            backend = TestBackend(
+                NoOpEliminationPass(vllm_config),
+                SplitCoalescingPass(vllm_config),
+                QKNormRoPEFusionPass(vllm_config),
+                PostCleanupPass(vllm_config),
+            )
+            # Reference run: same module, compiled without the optimisation passes.
+            backend_plain = TestBackend(
+                NoOpEliminationPass(vllm_config), PostCleanupPass(vllm_config)
+            )
+    
+            num_tokens = 5
+            qkv = torch.randn(num_tokens, model.q_size + 2 * model.kv_size)
+            pos = torch.arange(num_tokens, dtype=torch.long, device=qkv.device)
+            qkv_plain, pos_plain = qkv.clone(), pos.clone()
+    
+            torch._dynamo.mark_dynamic(qkv, 0)
+            torch._dynamo.mark_dynamic(pos, 0)
+            out = torch.compile(model, backend=backend)(qkv, pos)
+    
+            torch._dynamo.mark_dynamic(qkv_plain, 0)
+            torch._dynamo.mark_dynamic(pos_plain, 0)
+            out_plain = torch.compile(model, backend=backend_plain)(qkv_plain, pos_plain)
+    
+            # Behaviour: same numbers as the unoptimised module (the fused kernel
+            # rounds slightly differently in half precision).
+            tol = 2e-3 if dtype == torch.float16 else 1e-2
+            for name, a, b in zip("qkv", out_plain, out):
+                assert a.shape == b.shape, name
+                torch.testing.assert_close(a, b, atol=tol, rtol=tol, msg=f"{name} differs")
+    
+            # Property: the fused operation is really used, and the separate
+            # rotary-embedding call it replaces is gone.
+>           assert backend.op_count(FUSED_QK_ROPE_OP) == 1, (
+                f"qkv_form={qkv_form}: the fused QK-norm + RoPE operation is not "
+                "in the final graph; the slow separate operations are still used"
+            )
+E           AssertionError: qkv_form=slices_any_order: the fused QK-norm + RoPE operation is not in the final graph; the slow separate operations are still used
+E           assert 0 == 1
+E            +  where 0 = op_count(FUSED_QK_ROPE_OP)
+E            +    where op_count = <tests.compile.backend.TestBackend object at 0x148ab83ae1e0>.op_count
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:230: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.config.model:model.py:2442 Casting torch.bfloat16 to torch.float16.
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:5400 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350
+_______________ test_qk_norm_rope_is_fused[dtype1-False-slices] ________________
+
+qkv_form = 'slices', is_neox = False, dtype = torch.float16
+
+    @needs_gpu
+    @pytest.mark.parametrize("qkv_form", QKV_FORMS)
+    @pytest.mark.parametrize("is_neox", [True, False])
+    @pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float16])
+    def test_qk_norm_rope_is_fused(qkv_form, is_neox, dtype):
+        if not hasattr(torch.ops._C, "fused_qk_norm_rope"):
+            pytest.skip("fused_qk_norm_rope custom op not available")
+    
+        torch.set_default_device(current_platform.device_type)
+        torch.set_default_dtype(dtype)
+        torch.manual_seed(0)
+    
+        vllm_config = VllmConfig(
+            model_config=ModelConfig(dtype=dtype),
+            compilation_config=CompilationConfig(
+                mode=CompilationMode.VLLM_COMPILE,
+                custom_ops=["+rms_norm", "+rotary_embedding"],
+                pass_config=PassConfig(
+                    enable_qk_norm_rope_fusion=True,
+                    eliminate_noops=True,
+                ),
+            ),
+        )
+    
+        with (
+            set_current_vllm_config(vllm_config),
+            vllm_config.kernel_config.ir_op_priority.set_priority(),
+        ):
+            model = QKNormRoPEModel(
+                num_heads=16,
+                num_kv_heads=4,
+                head_dim=128,
+                eps=1e-6,
+                is_neox=is_neox,
+                vllm_config=vllm_config,
+                dtype=dtype,
+                qkv_form=qkv_form,
+            )
+    
+            # The order in which vLLM runs these passes.
+            backend = TestBackend(
+                NoOpEliminationPass(vllm_config),
+                SplitCoalescingPass(vllm_config),
+                QKNormRoPEFusionPass(vllm_config),
+                PostCleanupPass(vllm_config),
+            )
+            # Reference run: same module, compiled without the optimisation passes.
+            backend_plain = TestBackend(
+                NoOpEliminationPass(vllm_config), PostCleanupPass(vllm_config)
+            )
+    
+            num_tokens = 5
+            qkv = torch.randn(num_tokens, model.q_size + 2 * model.kv_size)
+            pos = torch.arange(num_tokens, dtype=torch.long, device=qkv.device)
+            qkv_plain, pos_plain = qkv.clone(), pos.clone()
+    
+            torch._dynamo.mark_dynamic(qkv, 0)
+            torch._dynamo.mark_dynamic(pos, 0)
+            out = torch.compile(model, backend=backend)(qkv, pos)
+    
+            torch._dynamo.mark_dynamic(qkv_plain, 0)
+            torch._dynamo.mark_dynamic(pos_plain, 0)
+            out_plain = torch.compile(model, backend=backend_plain)(qkv_plain, pos_plain)
+    
+            # Behaviour: same numbers as the unoptimised module (the fused kernel
+            # rounds slightly differently in half precision).
+            tol = 2e-3 if dtype == torch.float16 else 1e-2
+            for name, a, b in zip("qkv", out_plain, out):
+                assert a.shape == b.shape, name
+                torch.testing.assert_close(a, b, atol=tol, rtol=tol, msg=f"{name} differs")
+    
+            # Property: the fused operation is really used, and the separate
+            # rotary-embedding call it replaces is gone.
+>           assert backend.op_count(FUSED_QK_ROPE_OP) == 1, (
+                f"qkv_form={qkv_form}: the fused QK-norm + RoPE operation is not "
+                "in the final graph; the slow separate operations are still used"
+            )
+E           AssertionError: qkv_form=slices: the fused QK-norm + RoPE operation is not in the final graph; the slow separate operations are still used
+E           assert 0 == 1
+E            +  where 0 = op_count(FUSED_QK_ROPE_OP)
+E            +    where op_count = <tests.compile.backend.TestBackend object at 0x148ab7eb6390>.op_count
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:230: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.config.model:model.py:2442 Casting torch.bfloat16 to torch.float16.
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:5400 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350
+__________ test_qk_norm_rope_is_fused[dtype1-False-slices_any_order] ___________
+
+qkv_form = 'slices_any_order', is_neox = False, dtype = torch.float16
+
+    @needs_gpu
+    @pytest.mark.parametrize("qkv_form", QKV_FORMS)
+    @pytest.mark.parametrize("is_neox", [True, False])
+    @pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float16])
+    def test_qk_norm_rope_is_fused(qkv_form, is_neox, dtype):
+        if not hasattr(torch.ops._C, "fused_qk_norm_rope"):
+            pytest.skip("fused_qk_norm_rope custom op not available")
+    
+        torch.set_default_device(current_platform.device_type)
+        torch.set_default_dtype(dtype)
+        torch.manual_seed(0)
+    
+        vllm_config = VllmConfig(
+            model_config=ModelConfig(dtype=dtype),
+            compilation_config=CompilationConfig(
+                mode=CompilationMode.VLLM_COMPILE,
+                custom_ops=["+rms_norm", "+rotary_embedding"],
+                pass_config=PassConfig(
+                    enable_qk_norm_rope_fusion=True,
+                    eliminate_noops=True,
+                ),
+            ),
+        )
+    
+        with (
+            set_current_vllm_config(vllm_config),
+            vllm_config.kernel_config.ir_op_priority.set_priority(),
+        ):
+            model = QKNormRoPEModel(
+                num_heads=16,
+                num_kv_heads=4,
+                head_dim=128,
+                eps=1e-6,
+                is_neox=is_neox,
+                vllm_config=vllm_config,
+                dtype=dtype,
+                qkv_form=qkv_form,
+            )
+    
+            # The order in which vLLM runs these passes.
+            backend = TestBackend(
+                NoOpEliminationPass(vllm_config),
+                SplitCoalescingPass(vllm_config),
+                QKNormRoPEFusionPass(vllm_config),
+                PostCleanupPass(vllm_config),
+            )
+            # Reference run: same module, compiled without the optimisation passes.
+            backend_plain = TestBackend(
+                NoOpEliminationPass(vllm_config), PostCleanupPass(vllm_config)
+            )
+    
+            num_tokens = 5
+            qkv = torch.randn(num_tokens, model.q_size + 2 * model.kv_size)
+            pos = torch.arange(num_tokens, dtype=torch.long, device=qkv.device)
+            qkv_plain, pos_plain = qkv.clone(), pos.clone()
+    
+            torch._dynamo.mark_dynamic(qkv, 0)
+            torch._dynamo.mark_dynamic(pos, 0)
+            out = torch.compile(model, backend=backend)(qkv, pos)
+    
+            torch._dynamo.mark_dynamic(qkv_plain, 0)
+            torch._dynamo.mark_dynamic(pos_plain, 0)
+            out_plain = torch.compile(model, backend=backend_plain)(qkv_plain, pos_plain)
+    
+            # Behaviour: same numbers as the unoptimised module (the fused kernel
+            # rounds slightly differently in half precision).
+            tol = 2e-3 if dtype == torch.float16 else 1e-2
+            for name, a, b in zip("qkv", out_plain, out):
+                assert a.shape == b.shape, name
+                torch.testing.assert_close(a, b, atol=tol, rtol=tol, msg=f"{name} differs")
+    
+            # Property: the fused operation is really used, and the separate
+            # rotary-embedding call it replaces is gone.
+>           assert backend.op_count(FUSED_QK_ROPE_OP) == 1, (
+                f"qkv_form={qkv_form}: the fused QK-norm + RoPE operation is not "
+                "in the final graph; the slow separate operations are still used"
+            )
+E           AssertionError: qkv_form=slices_any_order: the fused QK-norm + RoPE operation is not in the final graph; the slow separate operations are still used
+E           assert 0 == 1
+E            +  where 0 = op_count(FUSED_QK_ROPE_OP)
+E            +    where op_count = <tests.compile.backend.TestBackend object at 0x148ab7f8b680>.op_count
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:230: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.config.model:model.py:2442 Casting torch.bfloat16 to torch.float16.
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:5400 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350
+________________ test_rope_write_back_is_removed[dtype0-slices] ________________
+
+reread = 'slices', dtype = torch.bfloat16
+
+    @needs_gpu
+    @pytest.mark.parametrize("reread", ["split", "slices"])
+    @pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float16])
+    def test_rope_write_back_is_removed(reread, dtype):
+        torch.set_default_device(current_platform.device_type)
+        torch.set_default_dtype(dtype)
+        torch.manual_seed(0)
+    
+        num_heads, num_kv_heads, head_size = 8, 4, 64
+        vllm_config = VllmConfig(
+            compilation_config=CompilationConfig(
+                mode=CompilationMode.VLLM_COMPILE,
+                custom_ops=["+rotary_embedding"],
+            ),
+        )
+        with set_current_vllm_config(vllm_config):
+            # The order in which vLLM runs these two passes.
+            passes = [
+                SplitCoalescingPass(vllm_config),
+                ScatterSplitReplacementPass(vllm_config),
+            ]
+            if reread == "slices":
+                passes.insert(0, reread_parts_as_slices)
+            backend = TestBackend(*passes)
+            model = RoPEOnlyModel(num_heads, num_kv_heads, head_size, dtype)
+    
+            num_tokens = 5
+            qkv = torch.randn(num_tokens, model.q_size + 2 * model.kv_size, dtype=dtype)
+            pos = torch.arange(num_tokens, dtype=torch.long)
+            expected = model(qkv.clone(), pos.clone())
+    
+            torch._dynamo.mark_dynamic(qkv, 0)
+            torch._dynamo.mark_dynamic(pos, 0)
+            actual = torch.compile(model, backend=backend)(qkv, pos)
+    
+            # Behaviour: same numbers as the uncompiled module.
+            for name, a, b in zip("qkv", expected, actual):
+                torch.testing.assert_close(a, b, msg=f"{name} differs")
+    
+            # Property: the rotated q and k are used directly instead of being
+            # written back into the big tensor and cut out of it again.
+            assert backend.op_count(torch.ops.aten.slice_scatter.default, before=True) > 0
+>           assert backend.op_count(torch.ops.aten.slice_scatter.default) == 0, (
+                f"re-read as {reread}: the write-back of q/k into the qkv tensor "
+                "is still in the final graph"
+            )
+E           AssertionError: re-read as slices: the write-back of q/k into the qkv tensor is still in the final graph
+E           assert 2 == 0
+E            +  where 2 = op_count(<OpOverload(op='aten.slice_scatter', overload='default')>)
+E            +    where op_count = <tests.compile.backend.TestBackend object at 0x148ab7ea0c50>.op_count
+E            +    and   <OpOverload(op='aten.slice_scatter', overload='default')> = <OpOverloadPacket(op='aten.slice_scatter')>.default
+E            +      where <OpOverloadPacket(op='aten.slice_scatter')> = <module 'torch.ops.aten' from 'torch.ops'>.slice_scatter
+E            +        where <module 'torch.ops.aten' from 'torch.ops'> = <module 'torch.ops' from '_ops.py'>.aten
+E            +          where <module 'torch.ops' from '_ops.py'> = torch.ops
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:344: AssertionError
+------------------------------ Captured log call -------------------------------
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:symbolic_shapes.py:8058 
+DEBUG    torch.__trace:symbolic_shapes.py:8058 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:symbolic_shapes.py:8058 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:symbolic_shapes.py:8058 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:symbolic_shapes.py:8058 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:async_compile.py:129 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009
+________________ test_rope_write_back_is_removed[dtype1-slices] ________________
+
+reread = 'slices', dtype = torch.float16
+
+    @needs_gpu
+    @pytest.mark.parametrize("reread", ["split", "slices"])
+    @pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float16])
+    def test_rope_write_back_is_removed(reread, dtype):
+        torch.set_default_device(current_platform.device_type)
+        torch.set_default_dtype(dtype)
+        torch.manual_seed(0)
+    
+        num_heads, num_kv_heads, head_size = 8, 4, 64
+        vllm_config = VllmConfig(
+            compilation_config=CompilationConfig(
+                mode=CompilationMode.VLLM_COMPILE,
+                custom_ops=["+rotary_embedding"],
+            ),
+        )
+        with set_current_vllm_config(vllm_config):
+            # The order in which vLLM runs these two passes.
+            passes = [
+                SplitCoalescingPass(vllm_config),
+                ScatterSplitReplacementPass(vllm_config),
+            ]
+            if reread == "slices":
+                passes.insert(0, reread_parts_as_slices)
+            backend = TestBackend(*passes)
+            model = RoPEOnlyModel(num_heads, num_kv_heads, head_size, dtype)
+    
+            num_tokens = 5
+            qkv = torch.randn(num_tokens, model.q_size + 2 * model.kv_size, dtype=dtype)
+            pos = torch.arange(num_tokens, dtype=torch.long)
+            expected = model(qkv.clone(), pos.clone())
+    
+            torch._dynamo.mark_dynamic(qkv, 0)
+            torch._dynamo.mark_dynamic(pos, 0)
+            actual = torch.compile(model, backend=backend)(qkv, pos)
+    
+            # Behaviour: same numbers as the uncompiled module.
+            for name, a, b in zip("qkv", expected, actual):
+                torch.testing.assert_close(a, b, msg=f"{name} differs")
+    
+            # Property: the rotated q and k are used directly instead of being
+            # written back into the big tensor and cut out of it again.
+            assert backend.op_count(torch.ops.aten.slice_scatter.default, before=True) > 0
+>           assert backend.op_count(torch.ops.aten.slice_scatter.default) == 0, (
+                f"re-read as {reread}: the write-back of q/k into the qkv tensor "
+                "is still in the final graph"
+            )
+E           AssertionError: re-read as slices: the write-back of q/k into the qkv tensor is still in the final graph
+E           assert 2 == 0
+E            +  where 2 = op_count(<OpOverload(op='aten.slice_scatter', overload='default')>)
+E            +    where op_count = <tests.compile.backend.TestBackend object at 0x148ab7ea66c0>.op_count
+E            +    and   <OpOverload(op='aten.slice_scatter', overload='default')> = <OpOverloadPacket(op='aten.slice_scatter')>.default
+E            +      where <OpOverloadPacket(op='aten.slice_scatter')> = <module 'torch.ops.aten' from 'torch.ops'>.slice_scatter
+E            +        where <module 'torch.ops.aten' from 'torch.ops'> = <module 'torch.ops' from '_ops.py'>.aten
+E            +          where <module 'torch.ops' from '_ops.py'> = torch.ops
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:344: AssertionError
+------------------------------ Captured log call -------------------------------
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:convert_frame.py:303 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:meta_utils.py:276 
+DEBUG    torch.__trace:meta_utils.py:514 
+DEBUG    torch.__trace:meta_utils.py:2271 
+DEBUG    torch.__trace:symbolic_shapes.py:5754 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:output_graph.py:2841 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2625 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2656 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph_capture.py:426 
+DEBUG    torch.__trace:graph_capture.py:444 
+DEBUG    torch.__trace:graph_compile.py:381 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2448 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:2474 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1315 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1366 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:compile_fx.py:1404 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:symbolic_shapes.py:8058 
+DEBUG    torch.__trace:symbolic_shapes.py:8058 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:symbolic_shapes.py:8058 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:symbolic_shapes.py:8058 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:symbolic_shapes.py:8058 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:graph.py:2745 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:async_compile.py:129 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2389 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:subclass_codegen.py:333 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:guards.py:4552 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2350 
+DEBUG    torch.__trace:utils.py:2009
+__________________ test_pass_keeps_results_for_splits[dims0] ___________________
+
+dims = (0, 1)
+
+    @pytest.mark.parametrize("dims", [(0, 1), (1, 0), (-1, 0), (0, 0), (1, 1), (1, -1)])
+    def test_pass_keeps_results_for_splits(dims):
+        graph = _split_graph(dims)
+>       _check_pass_keeps_results(graph, torch.randn(8, 8))
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:501: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+graph = <torch.fx.graph.Graph object at 0x148ab808ab10>
+inputs = (tensor([[ 0.5588,  0.7918, -0.1847, -0.7318, -0.0807, -0.9801,  0.0605, -0.4890],
+        [-0.8137,  0.8200, -0.6332,....3827, -0.5497, -0.9940,  1.3459],
+        [ 1.9457, -1.2904, -2.3495, -2.0689,  0.9094, -0.6946,  1.9595, -1.1038]]),)
+
+    def _check_pass_keeps_results(graph: torch.fx.Graph, *inputs: torch.Tensor) -> None:
+        """Execute the graph, run the pass, execute again, compare exactly."""
+        before = _flatten(torch.fx.GraphModule(torch.nn.Module(), graph)(*inputs))
+        before = [t.clone() for t in before]
+    
+        _run_pass(graph)
+        graph.lint()
+    
+        after = _flatten(torch.fx.GraphModule(torch.nn.Module(), graph)(*inputs))
+        assert len(before) == len(after)
+        for i, (a, b) in enumerate(zip(before, after)):
+>           assert a.shape == b.shape, f"output {i}: shape {b.shape} != {a.shape}"
+E           AssertionError: output 2: shape torch.Size([4, 8]) != torch.Size([8, 4])
+E           assert torch.Size([8, 4]) == torch.Size([4, 8])
+E             
+E             At index 0 diff: 8 != 4
+E             Use -v to get more diff
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:390: AssertionError
+__________________ test_pass_keeps_results_for_splits[dims1] ___________________
+
+dims = (1, 0)
+
+    @pytest.mark.parametrize("dims", [(0, 1), (1, 0), (-1, 0), (0, 0), (1, 1), (1, -1)])
+    def test_pass_keeps_results_for_splits(dims):
+        graph = _split_graph(dims)
+>       _check_pass_keeps_results(graph, torch.randn(8, 8))
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:501: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+graph = <torch.fx.graph.Graph object at 0x148ab7eb8c50>
+inputs = (tensor([[ 0.5411,  1.5390,  1.0860,  1.2464,  0.1151,  1.6193,  0.4637,  1.3007],
+        [ 0.8732,  0.0651,  0.7732,....3892, -0.5023,  1.6797, -1.0240],
+        [ 1.6859, -1.2177,  0.7650,  1.1971, -0.7128, -0.0656,  2.2050,  1.7852]]),)
+
+    def _check_pass_keeps_results(graph: torch.fx.Graph, *inputs: torch.Tensor) -> None:
+        """Execute the graph, run the pass, execute again, compare exactly."""
+        before = _flatten(torch.fx.GraphModule(torch.nn.Module(), graph)(*inputs))
+        before = [t.clone() for t in before]
+    
+        _run_pass(graph)
+        graph.lint()
+    
+        after = _flatten(torch.fx.GraphModule(torch.nn.Module(), graph)(*inputs))
+        assert len(before) == len(after)
+        for i, (a, b) in enumerate(zip(before, after)):
+>           assert a.shape == b.shape, f"output {i}: shape {b.shape} != {a.shape}"
+E           AssertionError: output 2: shape torch.Size([8, 4]) != torch.Size([4, 8])
+E           assert torch.Size([4, 8]) == torch.Size([8, 4])
+E             
+E             At index 0 diff: 4 != 8
+E             Use -v to get more diff
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:390: AssertionError
+__________________ test_pass_keeps_results_for_splits[dims2] ___________________
+
+dims = (-1, 0)
+
+    @pytest.mark.parametrize("dims", [(0, 1), (1, 0), (-1, 0), (0, 0), (1, 1), (1, -1)])
+    def test_pass_keeps_results_for_splits(dims):
+        graph = _split_graph(dims)
+>       _check_pass_keeps_results(graph, torch.randn(8, 8))
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:501: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+graph = <torch.fx.graph.Graph object at 0x148ab8829310>
+inputs = (tensor([[-0.0118,  0.9797, -1.0661,  1.7720, -0.2793, -0.2769,  0.7489, -0.6435],
+        [-0.9518,  0.2715,  0.6716,....4378, -0.0965,  0.3303, -0.1875],
+        [-1.4271,  0.5926, -1.1582,  0.0358,  0.2160, -0.9161,  1.5599, -3.1537]]),)
+
+    def _check_pass_keeps_results(graph: torch.fx.Graph, *inputs: torch.Tensor) -> None:
+        """Execute the graph, run the pass, execute again, compare exactly."""
+        before = _flatten(torch.fx.GraphModule(torch.nn.Module(), graph)(*inputs))
+        before = [t.clone() for t in before]
+    
+        _run_pass(graph)
+        graph.lint()
+    
+        after = _flatten(torch.fx.GraphModule(torch.nn.Module(), graph)(*inputs))
+        assert len(before) == len(after)
+        for i, (a, b) in enumerate(zip(before, after)):
+>           assert a.shape == b.shape, f"output {i}: shape {b.shape} != {a.shape}"
+E           AssertionError: output 2: shape torch.Size([8, 4]) != torch.Size([4, 8])
+E           assert torch.Size([4, 8]) == torch.Size([8, 4])
+E             
+E             At index 0 diff: 4 != 8
+E             Use -v to get more diff
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:390: AssertionError
+13 failed, 29 passed in 64.02s (0:01:04)

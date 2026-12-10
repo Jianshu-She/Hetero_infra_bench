@@ -1,0 +1,50 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+4917 inodes (5327 blocks) to write
+
+
+created 4414 files
+created 659 directories
+created 502 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+Using CPython 3.12.16 interpreter at: /usr/local/bin/python3.12
+Creating virtual environment at: /opt/venv
+Activate with: source opt/venv/bin/activate
+/opt/venv/lib/python3.12/site-packages/torchao/quantization/quant_api.py:1745: SyntaxWarning: invalid escape sequence '\.'
+  * regex for parameter names, must start with `re:`, e.g. `re:language\.layers\..+\.q_proj.weight`.
+image ok: /opt/task/repo/python/sglang/__init__.py
+[INFO] Creating squashfs filesystem...
+Parallel mksquashfs: Using 128 processors
+Creating 4.0 filesystem on /scratch/harness_run/images/sglang-nvfp4-packed-token-embedding.sqsh, block size 131072.
+
+Exportable Squashfs 4.0 filesystem, gzip compressed, data block size 131072
+	uncompressed data, uncompressed metadata, uncompressed fragments,
+	uncompressed xattrs, uncompressed ids
+	duplicates are not removed
+Filesystem size 9250169.59 Kbytes (9033.37 Mbytes)
+	99.77% of uncompressed filesystem size (9271929.34 Kbytes)
+Inode table size 5462621 bytes (5334.59 Kbytes)
+	100.00% of uncompressed inode table size (5462621 bytes)
+Directory table size 5149287 bytes (5028.60 Kbytes)
+	100.00% of uncompressed directory table size (5149287 bytes)
+No duplicate files removed
+Number of inodes 109908
+Number of files 89347
+Number of fragments 8002
+Number of symbolic links 934
+Number of device nodes 0
+Number of fifo nodes 0
+Number of socket nodes 0
+Number of directories 19627
+Number of ids (unique uids + gids) 1
+Number of uids 1
+	root (0)
+Number of gids 1
+	root (0)
+-rw-r--r-- 1 user user 9472176128 Dec 10 00:38 /scratch/harness_run/images/sglang-nvfp4-packed-token-embedding.sqsh

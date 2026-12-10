@@ -1,0 +1,86 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+...F......F                                                              [100%]
+=================================== FAILURES ===================================
+________ test_reply_left_by_timed_out_call_is_not_returned_to_next_call ________
+
+    def test_reply_left_by_timed_out_call_is_not_returned_to_next_call():
+        """Rank 1 misses the deadline; its reply is already queued afterwards."""
+        h = _Harness()
+        assert h.call("warmup") == ["ok-0-warmup", "ok-1-warmup"]
+    
+        h.mqs[1].fail_next_timeout = True
+>       with pytest.raises(TimeoutError, match="timed out"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE TimeoutError
+
+test_stale_rpc_replies.py:170: Failed
+____________ test_real_queue_poll_with_large_reply_still_in_transit ____________
+
+    def test_real_queue_poll_with_large_reply_still_in_transit():
+        """A reply larger than one shared-memory chunk travels in two parts: a
+        marker in shared memory, then the body on a side socket. If poll() runs
+        when only the marker has arrived it must return False without blocking,
+        and the reply must still be delivered whole by a later poll()."""
+        writer, reader = _real_queue_pair(max_chunk_bytes=1024)
+        pending: deque[Any] = deque()
+    
+        wp: Any = WorkerProc.__new__(WorkerProc)
+        wp.rank = 0
+        wp.use_async_scheduling = False
+        wp.worker_response_mq = writer
+        wp.worker = SimpleNamespace(echo=lambda x: x)
+    
+        executor: Any = MultiprocExecutor.__new__(MultiprocExecutor)
+        executor.vllm_config = SimpleNamespace(
+            parallel_config=SimpleNamespace(enable_fault_tolerance=False)
+        )
+        executor.is_failed = False
+        executor.futures_queue = deque()
+        executor.rpc_broadcast_mq = SimpleNamespace(enqueue=pending.append)
+        executor.response_mqs = [reader]
+    
+        payload = b"A" * 4096  # > max_chunk_bytes, so it takes the two-part path
+        fut = executor.collective_rpc("echo", args=(payload,), non_block=True)
+    
+        # Let the worker answer, but hold back the body on the side socket.
+        real_send = writer.local_socket.send_multipart
+        held: list[tuple[Any, dict[str, Any]]] = []
+        writer.local_socket.send_multipart = lambda *a, **kw: held.append((a, kw))
+        try:
+            wp._execute_worker_rpc(pending.popleft())
+        finally:
+            writer.local_socket.send_multipart = real_send
+        assert len(held) == 1
+    
+        # Only the marker has arrived.
+        assert fut.poll() is False
+        assert fut.poll() is False
+        assert not fut.done()
+    
+        # Release the body.
+        send_args, send_kwargs = held.pop()
+        real_send(*send_args, **send_kwargs)
+>       _poll_until_done(fut)
+
+test_stale_rpc_replies.py:396: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fut = <FutureWrapper at 0x154a59ca8350 state=pending>, seconds = 5.0
+
+    def _poll_until_done(fut, seconds: float = 5.0) -> None:
+        deadline = time.monotonic() + seconds
+        while not fut.poll():
+>           assert time.monotonic() < deadline, "timed out waiting for the reply"
+E           AssertionError: timed out waiting for the reply
+E           assert 4784348.904154801 < 4784348.901507535
+E            +  where 4784348.904154801 = <built-in function monotonic>()
+E            +    where <built-in function monotonic> = time.monotonic
+
+test_stale_rpc_replies.py:307: AssertionError
+=========================== short test summary info ============================
+FAILED test_stale_rpc_replies.py::test_reply_left_by_timed_out_call_is_not_returned_to_next_call
+FAILED test_stale_rpc_replies.py::test_real_queue_poll_with_large_reply_still_in_transit
+2 failed, 9 passed in 18.50s
