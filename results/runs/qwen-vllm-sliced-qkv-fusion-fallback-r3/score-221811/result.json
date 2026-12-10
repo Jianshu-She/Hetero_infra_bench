@@ -1,0 +1,1 @@
+{"task":"vllm-sliced-qkv-fusion-fallback","run":"qwen-vllm-sliced-qkv-fusion-fallback-r3","exit_code":1,"reward":0,"summary":"1 failed, 41 passed in 86.61s (0:01:26)"}

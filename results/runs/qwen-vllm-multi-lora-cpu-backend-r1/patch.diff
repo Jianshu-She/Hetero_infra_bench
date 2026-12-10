@@ -1,0 +1,705 @@
+diff --git a/vllm/executor/cpu_executor.py b/vllm/executor/cpu_executor.py
+index c7f018d..b9a6bee 100644
+--- a/vllm/executor/cpu_executor.py
++++ b/vllm/executor/cpu_executor.py
+@@ -22,9 +22,6 @@ class CPUExecutor(ExecutorBase):
+ 
+     def _init_executor(self) -> None:
+         assert self.device_config.device_type == "cpu"
+-        # Reminder: Please update docs/source/features/compatibility_matrix.md
+-        # If the feature combo become valid
+-        assert self.lora_config is None, "cpu backend doesn't support LoRA"
+ 
+         #
+         # Environment variables for CPU executor
+diff --git a/vllm/lora/punica_wrapper/punica_cpu.py b/vllm/lora/punica_wrapper/punica_cpu.py
+new file mode 100644
+index 0000000..8983849
+--- /dev/null
++++ b/vllm/lora/punica_wrapper/punica_cpu.py
+@@ -0,0 +1,381 @@
++"""
++Punica wrapper for the CPU backend.
++
++Based on:
++Chen, L., Ye, Z., Wu, Y., Zhuo, D., Ceze, L., & Krishnamurthy, A. (2023).
++Punica: Multi-Tenant LoRA Serving.
++https://arxiv.org/abs/2310.18547
++"""
++
++from typing import Optional, Tuple, Union, final
++
++import torch
++
++from .punica_base import PunicaWrapperBase
++
++
++@final
++class PunicaWrapperCPU(PunicaWrapperBase):
++    """
++    PunicaWrapperCPU is the CPU backend implementation of the Punica wrapper.
++    Like the other backends, it maintains the state information for
++    Multi-LoRA (see PunicaWrapperBase) and provides the interface used by the
++    LoRA layers. Instead of Triton kernels, the shrink/expand operations are
++    implemented with plain PyTorch ops that mirror the Triton kernel
++    semantics used by PunicaWrapperGPU:
++
++    - tokens/rows whose LoRA index is -1 (no LoRA) are left untouched;
++    - shrink overwrites the (zero-initialized) intermediate buffer with
++      `(x @ lora_a.T) * scale`;
++    - expand accumulates (or, when `add_inputs=False`, overwrites)
++      `x @ lora_b.T` into the given slice of the output tensor.
++
++    All arithmetic is performed in float32 (like the fp32 accumulators of the
++    Triton kernels) and the result is cast back to the output dtype.
++    """
++
++    def __init__(self, max_num_batched_tokens: int, max_batches: int,
++                 device: Union[torch.device, str], **kwargs):
++        PunicaWrapperBase.__init__(self, max_num_batched_tokens, max_batches,
++                                   device)
++
++    # ------------------------------------------------------------------
++    # shrink: buffer[rows] = (x[rows] @ lora_a[idx].T) * scale
++    # ------------------------------------------------------------------
++
++    def _shrink_decode(self, y: torch.Tensor, x: torch.Tensor,
++                       lora_a: torch.Tensor, scale: float) -> None:
++        indices = self.token_lora_indices
++        valid = indices != -1
++        if not torch.any(valid):
++            return
++        if lora_a.ndim == 4:  # shape: (lora_num, 1, rank, in_size)
++            lora_a = lora_a.squeeze(dim=1)
++        x32 = x.float()
++        for lora_idx in torch.unique(indices[valid]):
++            rows = indices == lora_idx
++            y[rows] = (x32[rows] @ lora_a[lora_idx].float().T) * scale
++
++    def _shrink_prefill(self, y: torch.Tensor, x: torch.Tensor,
++                        lora_a_stacked: Tuple[torch.Tensor, ...],
++                        scale: float) -> None:
++        # No LoRA request, so return directly.
++        if self.no_lora:
++            return
++        (seq_start_locs, seq_lengths, lora_indices_per_batch,
++         batch_size, max_length, token_nums) = self.prefill_metadata
++        x32 = x.float()
++        for slice_idx in range(len(lora_a_stacked)):
++            lora_a = lora_a_stacked[slice_idx]
++            if lora_a.ndim == 4:  # shape: (lora_num, 1, rank, in_size)
++                lora_a = lora_a.squeeze(dim=1)
++            y_slice = y[slice_idx]
++            for g in range(batch_size):
++                lora_idx = lora_indices_per_batch[g]
++                if lora_idx == -1:
++                    continue
++                start = seq_start_locs[g].item()
++                end = (start + seq_lengths[g].item())
++                y_slice[start:end] = ((x32[start:end] @
++                                       lora_a[lora_idx].float().T) * scale)
++
++    # ------------------------------------------------------------------
++    # expand: y[:, off:off+slice] += (or =) x[rows] @ lora_b[idx].T
++    # ------------------------------------------------------------------
++
++    def _expand_decode(self, y: torch.Tensor, x: torch.Tensor,
++                       lora_b: torch.Tensor, offset_start: int,
++                       slice_size: int, add_inputs: bool) -> None:
++        indices = self.token_lora_indices
++        valid = indices != -1
++        if not torch.any(valid):
++            return
++        if lora_b.ndim == 4:  # shape: (lora_num, 1, out_slice, rank)
++            lora_b = lora_b.squeeze(dim=1)
++        out = y[:, offset_start:offset_start + slice_size]
++        x32 = x.float()
++        if add_inputs:
++            for lora_idx in torch.unique(indices[valid]):
++                rows = indices == lora_idx
++                out[rows] += (x32[rows] @
++                              lora_b[lora_idx].float().T).to(out.dtype)
++        else:
++            for lora_idx in torch.unique(indices[valid]):
++                rows = indices == lora_idx
++                out[rows] = (x32[rows] @
++                             lora_b[lora_idx].float().T).to(out.dtype)
++
++    def _expand_prefill(self, y: torch.Tensor,
++                        x: Union[Tuple[torch.Tensor, ...], torch.Tensor],
++                        lora_b_stacked: Tuple[torch.Tensor, ...],
++                        output_slices: Tuple[int, ...],
++                        offset_start: int) -> None:
++        # No LoRA request, so return directly.
++        if self.no_lora:
++            return
++        (seq_start_locs, seq_lengths, lora_indices_per_batch,
++         batch_size, max_length, token_nums) = self.prefill_metadata
++        offset = offset_start
++        for slice_idx in range(len(lora_b_stacked)):
++            lora_b = lora_b_stacked[slice_idx]
++            if lora_b.ndim == 4:  # shape: (lora_num, 1, out_slice, rank)
++                lora_b = lora_b.squeeze(dim=1)
++            slice_size = output_slices[slice_idx]
++            for g in range(batch_size):
++                lora_idx = lora_indices_per_batch[g]
++                if lora_idx == -1:
++                    continue
++                start = seq_start_locs[g].item()
++                end = (start + seq_lengths[g].item())
++                y[start:end, offset:offset + slice_size] += (
++                    x[slice_idx][start:end].float() @
++                    lora_b[lora_idx].float().T).to(y.dtype)
++            offset += slice_size
++
++    # ------------------------------------------------------------------
++    # Public interface (same flow as PunicaWrapperGPU)
++    # ------------------------------------------------------------------
++
++    def add_shrink(self, y: Union[Tuple[torch.Tensor, ...], torch.Tensor],
++                   x: torch.Tensor, lora_a_stacked: Tuple[torch.Tensor, ...],
++                   scale: float, **kwargs) -> None:
++        """
++        Performs GEMM for multiple slices of lora_a.
++
++        Semantics:
++        for i in range(len(lora_a_stacked)):
++            y[i] = (x @ lora_a_stacked[i][idx]) * scale
++
++        Args:
++            y (Union[Tuple[torch.Tensor, ...], torch.Tensor]): Output tensors
++            x (torch.Tensor): Input tensor
++            lora_a_stacked (Tuple[torch.Tensor, ...]): lora_a's weights
++            scale (float): Scaling factor for the operation
++        """
++        x = x.view(-1, x.shape[-1])
++
++        if self.is_prefill:
++            self._shrink_prefill(y, x, lora_a_stacked, scale)
++        else:
++            for slice_idx in range(len(lora_a_stacked)):
++                self._shrink_decode(y[slice_idx], x,
++                                    lora_a_stacked[slice_idx], scale)
++
++    def add_expand(self,
++                   y: torch.Tensor,
++                   x: Union[Tuple[torch.Tensor, ...], torch.Tensor],
++                   lora_b_stacked: Tuple[torch.Tensor, ...],
++                   lora_bias_stacked: Optional[Tuple[torch.Tensor, ...]],
++                   output_slices: Tuple[int, ...],
++                   offset_start: int = 0,
++                   add_inputs: bool = True,
++                   **kwargs) -> None:
++        """
++        Performs GEMM and bias addition for multiple slices of lora_b.
++
++        Semantics:
++            offset = offset_start
++            for i in range(len(lora_b_stacked)):
++                slice = output_slices[i]
++                y[:, offset:offset+slice] += x[i] @ lora_b_stacked[i][idx] +
++                    lora_bias_stacked[i]
++                offset += slice
++
++        Args:
++            y (torch.Tensor): Output tensor.
++            x (Union[Tuple[torch.Tensor, ...], torch.Tensor]): Input tensors
++            lora_b_stacked (Tuple[torch.Tensor, ...]): lora_b's weight
++            lora_bias_stacked (Optional[Tuple[torch.Tensor, ...]]):
++                bias's weight
++            output_slices (Tuple[int, ...]): Every slice's size
++            offset_start (int): The starting position of y, defaults to 0
++            add_inputs (bool):  Defaults to True.
++        """
++        y_org = y
++        y = y.view(-1, y.shape[-1])
++        if lora_bias_stacked is not None:
++            self._apply_bias(self.token_lora_indices, y, output_slices,
++                             lora_bias_stacked)
++        if self.is_prefill:
++            # NOTE: like the GPU wrapper, the prefill path always accumulates
++            # into the output (add_inputs=True).
++            self._expand_prefill(y, x, lora_b_stacked, output_slices,
++                                 offset_start)
++        else:
++            for slice_idx in range(len(lora_b_stacked)):
++                self._expand_decode(y, x[slice_idx], lora_b_stacked[slice_idx],
++                                    offset_start, output_slices[slice_idx],
++                                    add_inputs)
++                offset_start += output_slices[slice_idx]
++        y = y.view_as(y_org)
++
++    def add_lora_embedding(self,
++                           y: torch.Tensor,
++                           x: torch.Tensor,
++                           lora_b_stacked: torch.Tensor,
++                           add_inputs: bool = True,
++                           **kwargs) -> None:
++        """
++        Applies lora specifically for VocabParallelEmbeddingWithLoRA,
++        and this layer only requires the expand operation.
++
++        Semantics:
++            y[rows] += (or =) x[rows] @ lora_b_stacked[idx].T
++
++        Args:
++            y (torch.Tensor): Output tensor.
++            x (torch.Tensor): Input tensor.
++            lora_b_stacked (torch.Tensor): lora_b's weights.
++            add_inputs (bool): Default to True.
++        """
++        if lora_b_stacked.ndim == 4:  # shape: (lora_num, 1, out_size, rank)
++            lora_b_stacked = lora_b_stacked.squeeze(dim=1)
++
++        if self.is_prefill:
++            if self.no_lora:
++                return
++            (seq_start_locs, seq_lengths, lora_indices_per_batch,
++             batch_size, max_length,
++             token_nums) = self.prefill_metadata
++            x32 = x.float()
++            for g in range(batch_size):
++                lora_idx = lora_indices_per_batch[g]
++                if lora_idx == -1:
++                    continue
++                start = seq_start_locs[g].item()
++                end = (start + seq_lengths[g].item())
++                delta = (x32[start:end] @
++                         lora_b_stacked[lora_idx].float().T).to(y.dtype)
++                if add_inputs:
++                    y[start:end] += delta
++                else:
++                    y[start:end] = delta
++        else:
++            indices = self.token_lora_indices
++            valid = indices != -1
++            if not torch.any(valid):
++                return
++            x32 = x.float()
++            if add_inputs:
++                for lora_idx in torch.unique(indices[valid]):
++                    rows = indices == lora_idx
++                    y[rows] += (x32[rows] @
++                                lora_b_stacked[lora_idx].float().T).to(
++                                    y.dtype)
++            else:
++                for lora_idx in torch.unique(indices[valid]):
++                    rows = indices == lora_idx
++                    y[rows] = (x32[rows] @
++                               lora_b_stacked[lora_idx].float().T).to(
++                                   y.dtype)
++
++    def add_lora_linear(self,
++                        y: torch.Tensor,
++                        x: torch.Tensor,
++                        lora_a_stacked: Tuple[torch.Tensor, ...],
++                        lora_b_stacked: Tuple[torch.Tensor, ...],
++                        lora_bias_stacked: Optional[Tuple[torch.Tensor, ...]],
++                        scale: float,
++                        output_slices: Tuple[int, ...],
++                        *,
++                        buffer: Optional[Tuple[torch.Tensor, ...]] = None,
++                        **kwargs) -> None:
++        """
++        Applicable to linear-related lora.
++
++        Semantics:
++            for i in range(len(lora_a_stacked)):
++                y[i] += (
++                    x[i].unsqueeze(0)
++                    @ lora_a_stacked[indices[i], layer_idx, :, :]
++                    @ lora_b_stacked[indices[i], layer_idx, :, :]
++                    * scale
++                    ).squeeze(0) + lora_bias_stacked[i]
++
++        Args:
++            y (torch.Tensor): Output tensor. Will be changed in-place.
++            x (torch.Tensor): Input tensor
++            lora_a_stacked (Tuple[torch.Tensor, ...]): lora_a's weight.
++            lora_b_stacked (Tuple[torch.Tensor, ...]): lora_b's weight.
++            lora_bias_stacked (Optional[Tuple[torch.Tensor, ...]]): lora's
++                bias.
++            scale (float): Scaling factor.
++            output_slices (Tuple[int, ...]): Every slice's size.
++            buffer (Optional[Tuple[torch.Tensor, ...]]): Defaults to None.
++        """
++        assert len(lora_a_stacked) == len(lora_b_stacked) == len(output_slices)
++        if lora_bias_stacked is not None:
++            assert len(lora_bias_stacked) == len(output_slices)
++            y = self._apply_bias(self.token_lora_indices, y, output_slices,
++                                 lora_bias_stacked)
++
++        if buffer is None:
++            r = lora_b_stacked[0].size(-1)
++            # We set the buffer to be float32 by default, refer to:
++            # https://github.com/triton-lang/triton/issues/1387
++            buffer = torch.zeros((len(output_slices), x.size(0), r),
++                                 dtype=torch.float32,
++                                 device=x.device)
++        self.add_shrink(buffer, x, lora_a_stacked, scale, **kwargs)
++        self.add_expand(y,
++                        buffer,
++                        lora_b_stacked,
++                        None,
++                        output_slices,
++                        add_inputs=True,
++                        **kwargs)
++
++    def add_lora_logits(self,
++                        y: torch.Tensor,
++                        x: torch.Tensor,
++                        lora_a_stacked: torch.Tensor,
++                        lora_b_stacked: torch.Tensor,
++                        scale,
++                        *,
++                        buffer: Optional[torch.Tensor] = None,
++                        **kwargs) -> None:
++        """
++        Applies lora specifically for LogitsProcessorWithLoRA.
++
++        Semantics:
++            buffer[rows] = (x[rows] @ lora_a_stacked[idx].T) * scale
++            y[rows] += buffer[rows] @ lora_b_stacked[idx].T
++
++        Args:
++            y (torch.Tensor): Output tensor.
++            x (torch.Tensor): Input tensor
++            lora_a_stacked (torch.Tensor): lora_a's weights.
++            lora_b_stacked (torch.Tensor): lora_b's weights.
++            scale (float): Scaling factor.
++            buffer (Optional[torch.Tensor]): Defaults to None.
++        """
++        y_org = y
++        y = y.view(-1, y.shape[-1])
++        x = x.view(-1, x.shape[-1])
++        r = lora_b_stacked.size(-1)
++        if buffer is None:
++            # We set the buffer to be float32 by default, refer to:
++            # https://github.com/triton-lang/triton/issues/1387
++            buffer = torch.zeros((x.size(0), r),
++                                 dtype=torch.float32,
++                                 device=x.device)
++        # LogitsProcessorWithLoRA always uses the decode (bgmv) path with the
++        # per-sequence-group sampler indices.
++        indices = self.sampler_indices
++        valid = indices != -1
++        if torch.any(valid):
++            if lora_a_stacked.ndim == 4:  # (lora_num, 1, rank, in_size)
++                lora_a_stacked = lora_a_stacked.squeeze(dim=1)
++            if lora_b_stacked.ndim == 4:  # (lora_num, 1, out_size, rank)
++                lora_b_stacked = lora_b_stacked.squeeze(dim=1)
++            x32 = x.float()
++            for lora_idx in torch.unique(indices[valid]):
++                rows = indices == lora_idx
++                buffer[rows] = ((x32[rows] @
++                                 lora_a_stacked[lora_idx].float().T) * scale)
++            for lora_idx in torch.unique(indices[valid]):
++                rows = indices == lora_idx
++                y[rows] = y[rows] + (buffer[rows] @
++                                     lora_b_stacked[lora_idx].float().T).to(
++                                         y.dtype)
++        y = y.view_as(y_org)
+diff --git a/vllm/lora/punica_wrapper/punica_selector.py b/vllm/lora/punica_wrapper/punica_selector.py
+index 9791d49..cde5d8c 100644
+--- a/vllm/lora/punica_wrapper/punica_selector.py
++++ b/vllm/lora/punica_wrapper/punica_selector.py
+@@ -17,5 +17,10 @@ def get_punica_wrapper(*args, **kwargs) -> PunicaWrapperBase:
+         from vllm.lora.punica_wrapper.punica_hpu import PunicaWrapperHPU
+         logger.info_once("Using PunicaWrapperHPU.")
+         return PunicaWrapperHPU(*args, **kwargs)
++    elif current_platform.is_cpu():
++        # Lazy import to avoid ImportError
++        from vllm.lora.punica_wrapper.punica_cpu import PunicaWrapperCPU
++        logger.info_once("Using PunicaWrapperCPU.")
++        return PunicaWrapperCPU(*args, **kwargs)
+     else:
+         raise NotImplementedError
+diff --git a/vllm/worker/cpu_model_runner.py b/vllm/worker/cpu_model_runner.py
+index d99db4e..38268ee 100644
+--- a/vllm/worker/cpu_model_runner.py
++++ b/vllm/worker/cpu_model_runner.py
+@@ -2,8 +2,8 @@ import dataclasses
+ import weakref
+ from collections import defaultdict
+ from dataclasses import dataclass
+-from typing import (TYPE_CHECKING, Any, Dict, List, Optional, Type, TypeVar,
+-                    Union)
++from typing import (TYPE_CHECKING, Any, Dict, List, Optional, Set, Type,
++                    TypeVar, Union)
+ 
+ import torch
+ from torch import nn
+@@ -12,14 +12,19 @@ from vllm.attention import AttentionMetadata, get_attn_backend
+ from vllm.config import VllmConfig
+ from vllm.forward_context import set_forward_context
+ from vllm.logger import init_logger
++from vllm.lora.layers import LoRAMapping
++from vllm.lora.request import LoRARequest
++from vllm.lora.worker_manager import LRUCacheWorkerLoRAManager
+ from vllm.model_executor import SamplingMetadata
+ from vllm.model_executor.layers.rotary_embedding import MRotaryEmbedding
+ from vllm.model_executor.layers.sampler import SamplerOutput
+ from vllm.model_executor.model_loader import get_model
++from vllm.model_executor.models import supports_lora
+ from vllm.multimodal import (MULTIMODAL_REGISTRY, BatchedTensorInputs,
+                              MultiModalKwargs, MultiModalPlaceholderMap)
+ from vllm.sequence import (IntermediateTensors, SequenceData,
+                            SequenceGroupMetadata)
++from vllm.utils import flatten_2d_lists
+ from vllm.worker.model_runner_base import (
+     ModelRunnerBase, ModelRunnerInputBase, ModelRunnerInputBuilderBase,
+     _add_attn_metadata_broadcastable_dict,
+@@ -49,6 +54,8 @@ class ModelInputForCPU(ModelRunnerInputBase):
+     virtual_engine: Optional[int] = None
+     seq_lens: Optional[List[int]] = None
+     query_lens: Optional[List[int]] = None
++    lora_mapping: Optional["LoRAMapping"] = None
++    lora_requests: Optional[Set["LoRARequest"]] = None
+ 
+     def as_broadcastable_tensor_dict(
+             self) -> Dict[str, Union[int, torch.Tensor]]:
+@@ -57,6 +64,8 @@ class ModelInputForCPU(ModelRunnerInputBase):
+             "input_positions": self.input_positions,
+             "token_type_ids": self.token_type_ids,
+             "multi_modal_kwargs": self.multi_modal_kwargs,
++            "lora_requests": self.lora_requests,
++            "lora_mapping": self.lora_mapping,
+         }
+         _add_attn_metadata_broadcastable_dict(tensor_dict, self.attn_metadata)
+ 
+@@ -88,6 +97,8 @@ class ModelInputForCPUWithSamplingMetadata(ModelInputForCPU):
+             "input_positions": self.input_positions,
+             "token_type_ids": self.token_type_ids,
+             "multi_modal_kwargs": self.multi_modal_kwargs,
++            "lora_requests": self.lora_requests,
++            "lora_mapping": self.lora_mapping,
+         }
+         _add_attn_metadata_broadcastable_dict(tensor_dict, self.attn_metadata)
+         _add_sampling_metadata_broadcastable_dict(tensor_dict,
+@@ -125,6 +136,9 @@ class ModelInputForCPUBuilder(ModelRunnerInputBuilderBase[ModelInputForCPU]):
+             self.num_prefill_tokens: int = 0
+             self.num_decode_tokens: int = 0
+             self.slot_mapping: List[int] = []
++            self.lora_index_mapping: List[List[int]] = []
++            self.lora_prompt_mapping: List[List[int]] = []
++            self.lora_requests: Set[LoRARequest] = set()
+             self.multi_modal_inputs_list: List[MultiModalKwargs] = []
+             self.multi_modal_placeholder_maps: Dict[
+                 str, MultiModalPlaceholderMap] = defaultdict(
+@@ -183,6 +197,21 @@ class ModelInputForCPUBuilder(ModelRunnerInputBuilderBase[ModelInputForCPU]):
+         attn_metadata = self.att_metadata_builder.build(
+             input_data.seq_lens, input_data.query_lens, -1, -1)
+ 
++        # LoRA data.
++        lora_requests: Set[LoRARequest] = set()
++        lora_mapping: Optional[LoRAMapping] = None
++        if self.runner.lora_config:
++            lora_requests = set(input_data.lora_requests)
++            lora_index_mapping = flatten_2d_lists(
++                input_data.lora_index_mapping)
++            lora_prompt_mapping = flatten_2d_lists(
++                input_data.lora_prompt_mapping)
++
++            lora_mapping = LoRAMapping(
++                **dict(index_mapping=lora_index_mapping,
++                       prompt_mapping=lora_prompt_mapping,
++                       is_prefill=input_data.num_prefills > 0))
++
+         return self.model_input_cls(
+             input_tokens=input_tokens,
+             input_positions=input_positions,
+@@ -191,6 +220,8 @@ class ModelInputForCPUBuilder(ModelRunnerInputBuilderBase[ModelInputForCPU]):
+             query_lens=input_data.query_lens,
+             attn_metadata=attn_metadata,
+             multi_modal_kwargs=multi_modal_kwargs,
++            lora_mapping=lora_mapping,
++            lora_requests=lora_requests,
+         )
+ 
+     def _build_input_data(self):
+@@ -207,6 +238,27 @@ class ModelInputForCPUBuilder(ModelRunnerInputBuilderBase[ModelInputForCPU]):
+                     self._compute_decode_input_tokens(self.input_data,
+                                                       seq_group_metadata,
+                                                       seq_data, seq_id)
++                self._compute_lora_input(seq_group_metadata)
++
++    def _compute_lora_input(self, seq_group_metadata: SequenceGroupMetadata):
++        """If LoRA is enabled, compute LoRA index and prompt mapping."""
++        if not self.runner.lora_config:
++            return
++
++        lora_id = seq_group_metadata.lora_int_id
++        if lora_id > 0:
++            self.input_data.lora_requests.add(
++                seq_group_metadata.lora_request)
++        # The query length of the sequence that was just processed.
++        query_len = self.input_data.query_lens[-1]
++        self.input_data.lora_index_mapping.append([lora_id] * query_len)
++        sampling_params = seq_group_metadata.sampling_params
++        if sampling_params and sampling_params.prompt_logprobs is not None:
++            self.input_data.lora_prompt_mapping.append([lora_id] * query_len)
++        elif not self.chunked_prefill or seq_group_metadata.do_sample:
++            self.input_data.lora_prompt_mapping.append([lora_id])
++        else:
++            self.input_data.lora_prompt_mapping.append([])
+ 
+     def _compute_decode_input_tokens(self, data: ModelInputData,
+                                      seq_group_metadata: SequenceGroupMetadata,
+@@ -431,10 +483,37 @@ class CPUModelRunnerBase(ModelRunnerBase[TModelInputForCPU]):
+ 
+         # Lazy initialization.
+         self.model: nn.Module  # Set after init_Model
++        # Set after load_model.
++        self.lora_manager: Optional[LRUCacheWorkerLoRAManager] = None
+ 
+     def load_model(self) -> None:
+         self.model = get_model(vllm_config=self.vllm_config)
+ 
++        if self.lora_config:
++            assert supports_lora(
++                self.model
++            ), f"{self.model.__class__.__name__} does not support LoRA yet."
++
++            # It's necessary to distinguish between the max_position_embeddings
++            # of VLMs and LLMs.
++            if hasattr(self.model.config, "max_position_embeddings"):
++                max_pos_embeddings = self.model.config.max_position_embeddings
++            else:
++                max_pos_embeddings = (
++                    self.model.config.text_config.max_position_embeddings)
++
++            self.lora_manager = LRUCacheWorkerLoRAManager(
++                self.scheduler_config.max_num_seqs,
++                self.scheduler_config.max_num_batched_tokens,
++                self.vocab_size,
++                self.lora_config,
++                self.device,
++                self.model.embedding_modules,
++                self.model.embedding_padding_modules,
++                max_position_embeddings=max_pos_embeddings,
++            )
++            self.model = self.lora_manager.create_lora_manager(self.model)
++
+     def _prepare_model_input_tensors(
+         self,
+         seq_group_metadata_list: List[SequenceGroupMetadata],
+@@ -502,6 +581,37 @@ class CPUModelRunner(CPUModelRunnerBase[ModelInputForCPUWithSamplingMetadata]):
+                                    virtual_engine=virtual_engine,
+                                    is_prompt=is_prompt)
+ 
++    def remove_all_loras(self):
++        if not self.lora_manager:
++            raise RuntimeError("LoRA is not enabled.")
++        self.lora_manager.remove_all_adapters()
++
++    def set_active_loras(self, lora_requests: Set[LoRARequest],
++                         lora_mapping: LoRAMapping) -> None:
++        if not self.lora_manager:
++            raise RuntimeError("LoRA is not enabled.")
++        self.lora_manager.set_active_adapters(lora_requests, lora_mapping)
++
++    def add_lora(self, lora_request: LoRARequest) -> bool:
++        if not self.lora_manager:
++            raise RuntimeError("LoRA is not enabled.")
++        return self.lora_manager.add_adapter(lora_request)
++
++    def remove_lora(self, lora_id: int) -> bool:
++        if not self.lora_manager:
++            raise RuntimeError("LoRA is not enabled.")
++        return self.lora_manager.remove_adapter(lora_id)
++
++    def pin_lora(self, lora_id: int) -> bool:
++        if not self.lora_manager:
++            raise RuntimeError("LoRA is not enabled.")
++        return self.lora_manager.pin_adapter(lora_id)
++
++    def list_loras(self) -> Set[int]:
++        if not self.lora_manager:
++            raise RuntimeError("LoRA is not enabled.")
++        return self.lora_manager.list_adapters()
++
+     @torch.no_grad()
+     def execute_model(
+         self,
+@@ -515,6 +625,12 @@ class CPUModelRunner(CPUModelRunnerBase[ModelInputForCPUWithSamplingMetadata]):
+             raise ValueError(
+                 "CPU worker does not support multi-step execution.")
+ 
++        if self.lora_config:
++            assert model_input.lora_requests is not None
++            assert model_input.lora_mapping is not None
++            self.set_active_loras(model_input.lora_requests,
++                                  model_input.lora_mapping)
++
+         model_executable = self.model
+ 
+         multimodal_kwargs = {}
+diff --git a/vllm/worker/cpu_worker.py b/vllm/worker/cpu_worker.py
+index 494c650..4bd3205 100644
+--- a/vllm/worker/cpu_worker.py
++++ b/vllm/worker/cpu_worker.py
+@@ -1,5 +1,6 @@
+ """A CPU worker class."""
+-from typing import Dict, List, Optional, Tuple, Type
++import gc
++from typing import Dict, List, Optional, Set, Tuple, Type
+ 
+ import torch
+ import torch.distributed
+@@ -11,15 +12,15 @@ from vllm.config import (CacheConfig, DeviceConfig, ModelConfig,
+ from vllm.distributed import (ensure_model_parallel_initialized,
+                               init_distributed_environment)
+ from vllm.logger import init_logger
++from vllm.lora.request import LoRARequest
+ from vllm.model_executor import set_random_seed
+ from vllm.sequence import ExecuteModelRequest
+ from vllm.utils import STR_DTYPE_TO_TORCH_DTYPE, bind_kv_cache
+ from vllm.worker.cpu_enc_dec_model_runner import CPUEncoderDecoderModelRunner
+ from vllm.worker.cpu_model_runner import CPUModelRunner, CPUModelRunnerBase
+ from vllm.worker.cpu_pooling_model_runner import CPUPoolingModelRunner
+-from vllm.worker.worker_base import (LocalOrDistributedWorkerBase,
+-                                     LoraNotSupportedWorkerBase, WorkerBase,
+-                                     WorkerInput)
++from vllm.worker.worker_base import (LocalOrDistributedWorkerBase, WorkerBase,
++                                      WorkerInput)
+ 
+ logger = init_logger(__name__)
+ 
+@@ -111,7 +112,7 @@ class CPUCacheEngine:
+         return dtype_size * total
+ 
+ 
+-class CPUWorker(LoraNotSupportedWorkerBase, LocalOrDistributedWorkerBase):
++class CPUWorker(LocalOrDistributedWorkerBase):
+     """A worker class that executes (a partition of) the model on a CPU socket.
+ 
+     Each worker is associated with a single CPU socket. The worker is 
+@@ -242,6 +243,12 @@ class CPUWorker(LoraNotSupportedWorkerBase, LocalOrDistributedWorkerBase):
+         # use cpu cache as 'gpu cache'.
+         num_gpu_blocks = num_cpu_blocks
+         num_cpu_blocks = 0
++
++        # Final cleanup
++        if self.model_runner.lora_manager:
++            self.model_runner.remove_all_loras()
++        gc.collect()
++
+         return num_gpu_blocks, num_cpu_blocks
+ 
+     def initialize_cache(self, num_gpu_blocks: int,
+@@ -374,3 +381,15 @@ class CPUWorker(LoraNotSupportedWorkerBase, LocalOrDistributedWorkerBase):
+         return CPUCacheEngine.get_cache_block_size(
+             self.cache_config.block_size, self.cache_config.cache_dtype,
+             self.model_config, self.parallel_config)
++
++    def add_lora(self, lora_request: LoRARequest) -> bool:
++        return self.model_runner.add_lora(lora_request)
++
++    def remove_lora(self, lora_id: int) -> bool:
++        return self.model_runner.remove_lora(lora_id)
++
++    def pin_lora(self, lora_id: int) -> bool:
++        return self.model_runner.pin_lora(lora_id)
++
++    def list_loras(self) -> Set[int]:
++        return self.model_runner.list_loras()

@@ -1,0 +1,254 @@
+diff --git a/vllm/compilation/passes/utility/split_coalescing.py b/vllm/compilation/passes/utility/split_coalescing.py
+index f16623a..f97f018 100644
+--- a/vllm/compilation/passes/utility/split_coalescing.py
++++ b/vllm/compilation/passes/utility/split_coalescing.py
+@@ -1,7 +1,7 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+-"""Coalesce duplicate ``split_with_sizes`` nodes that operate on the same
+-input tensor with the same split sizes.
++"""Coalesce redundant tensor-partitioning nodes into canonical
++``split_with_sizes`` + ``getitem`` sequences.
+ 
+ On certain hardware/dtype combinations (e.g. B200 + FP8) the Inductor
+ graph may contain multiple ``split_with_sizes`` calls on the same tensor
+@@ -9,6 +9,19 @@ that CSE fails to merge. This pass detects and replaces the duplicates
+ so that downstream pattern-matching passes (e.g. QK-Norm+RoPE fusion)
+ see a single split node with all users attached.
+ 
++A single projected tensor (e.g. ``qkv``) is also frequently decomposed
++into its parts with adjacent ``slice`` nodes instead of one
++``split_with_sizes`` call: this is what ``qkv[..., a:b]`` produces, and
++newer PyTorch versions emit it even for ``qkv.split(...)`` whenever the
++parts are re-read after an in-place write. Downstream pattern-matching
++passes only understand the split form, so this pass also rewrites any
++group of step-1 slices that exactly tiles one dimension of their shared
++input tensor into an equivalent ``split_with_sizes`` plus ``getitem``
++nodes. The rewrite only happens when the slices provably compute the
++same values as a split (they start at 0, cover the whole dimension
++without gaps or overlaps, and use step 1), so the graph's behaviour
++never changes.
++
+ See Also:
+   - vLLM  #33295  (original issue)
+   - PyTorch #174472 (upstream CSE gap)
+@@ -27,44 +40,203 @@ from ..vllm_inductor_pass import VllmInductorPass
+ 
+ logger = init_logger(__name__)
+ 
++SLICE_OP = torch.ops.aten.slice.Tensor
++SPLIT_OP = torch.ops.aten.split_with_sizes.default
++
++# A group of slices that tiles a dimension of its input: the input node,
++# the (non-negative) dimension, and the slices as (start, end, node) with
++# start/end normalized into [0, size] and the list sorted by (start, end).
++_SliceGroup = tuple[fx.Node, int, list[tuple[int, int, fx.Node]]]
++
++
++def _concrete_int(value: object) -> int | None:
++    """Return ``value`` if it is a plain int (not a SymInt), else None."""
++    return value if type(value) is int else None
++
++
++def _split_spec(node: fx.Node) -> tuple[tuple, int] | None:
++    """Return the ``(split_sizes, dim)`` pair of a ``split_with_sizes`` node.
++
++    ``dim`` is normalized to a non-negative value so that equivalent
++    splits (e.g. ``dim=-1`` and ``dim=rank - 1``) compare equal. Returns
++    None for nodes whose arguments cannot be interpreted statically or
++    that write into an explicit ``output`` buffer, since those are not
++    interchangeable with a plain split.
++    """
++    sizes = node.args[1] if len(node.args) > 1 else node.kwargs.get("split_sizes")
++    dim = node.args[2] if len(node.args) > 2 else node.kwargs.get("dim", 0)
++    output = node.args[3] if len(node.args) > 3 else node.kwargs.get("output")
++    if sizes is None or output is not None:
++        return None
++    if not isinstance(sizes, (list, tuple)):
++        return None
++    dim_i = _concrete_int(dim)
++    if dim_i is None:
++        return None
++    # Take the rank from the input tensor, not this node: a
++    # ``split_with_sizes`` node's ``meta["val"]`` is a list of its outputs.
++    rank = None
++    if node.args:
++        input_val = node.args[0].meta.get("val")
++        if isinstance(input_val, torch.Tensor):
++            rank = input_val.dim()
++    if rank is not None:
++        if dim_i < 0:
++            dim_i += rank
++        if not 0 <= dim_i < rank:
++            return None
++    return tuple(sizes), dim_i
++
+ 
+ class SplitCoalescingPass(VllmInductorPass):
+-    """Replace duplicate ``split_with_sizes`` nodes with a single canonical
+-    node when they share the same input tensor and split sizes."""
++    """Coalesce redundant tensor-partitioning nodes.
++
++    Replaces duplicate ``split_with_sizes`` nodes with a single canonical
++    node when they share the same input tensor, split sizes and dimension,
++    and rewrites groups of adjacent ``slice`` nodes that tile a whole
++    dimension of their shared input into an equivalent
++    ``split_with_sizes`` + ``getitem`` sequence.
++    """
+ 
+     @VllmInductorPass.time_and_log
+     def __call__(self, graph: fx.Graph) -> None:
++        slices = 0
++        # Each rewrite removes at least two slice nodes, so this terminates.
++        while (group := self._find_slice_group(graph)) is not None:
++            self._rewrite_slice_group(graph, group)
++            slices += 1
++
+         count = 0
+ 
+-        # Map from input tensor node -> list of split nodes seen so far.
+-        split_nodes: dict[fx.Node, list[fx.Node]] = {}
++        # Map from input tensor node -> list of (spec, split node) pairs.
++        split_nodes: dict[fx.Node, list[tuple[tuple, int]]] = {}
+ 
+         for node in graph.nodes:
+-            if not is_func(node, torch.ops.aten.split_with_sizes.default):
++            if not is_func(node, SPLIT_OP):
+                 continue
+             if not all(is_func(user, operator.getitem) for user in node.users):
+                 continue
++            spec = _split_spec(node)
++            if spec is None:
++                continue
+ 
+-            arg_node, split_sizes = node.args[:2]
++            arg_node = node.args[0]
+ 
+             if arg_node not in split_nodes:
+-                split_nodes[arg_node] = [node]
++                split_nodes[arg_node] = [(spec, node)]
+                 continue
+ 
+-            # Find existing node with same split_sizes
++            # Find existing node with the same split_sizes and dim
+             canonical = next(
+-                (
+-                    n
+-                    for n in split_nodes[arg_node]
+-                    if list(n.args[1]) == list(split_sizes)
+-                ),
+-                None,
++                (n for s, n in split_nodes[arg_node] if s == spec), None
+             )
+             if canonical is not None:
+                 node.replace_all_uses_with(canonical)
+                 graph.erase_node(node)
+                 count += 1
+             else:
+-                split_nodes[arg_node].append(node)
++                split_nodes[arg_node].append((spec, node))
++
++        logger.debug(
++            "Coalesced %d duplicate split_with_sizes nodes and %d slice groups",
++            count,
++            slices,
++        )
+ 
+-        logger.debug("Coalesced %d duplicate split_with_sizes nodes", count)
++    # ---------------------- Slice coalescing ----------------------
++    def _find_slice_group(self, graph: fx.Graph) -> _SliceGroup | None:
++        """Find a group of slices that exactly tiles a dimension of their
++        shared input, or None if no such group exists."""
++        groups: dict[tuple[fx.Node, int], list[tuple[int, int, fx.Node]]] = {}
++
++        for node in graph.nodes:
++            if not is_func(node, SLICE_OP):
++                continue
++            # slice(self, dim, start, end[, step])
++            if len(node.args) < 4:
++                continue
++            base, dim, start, end = node.args[:4]
++            step = node.args[4] if len(node.args) > 4 else 1
++            if not isinstance(base, fx.Node):
++                continue
++            dim_i = _concrete_int(dim)
++            start_i = _concrete_int(start)
++            end_i = _concrete_int(end)
++            if dim_i is None or start_i is None or end_i is None:
++                continue
++            if _concrete_int(step) != 1:
++                continue
++
++            base_val = base.meta.get("val")
++            if not isinstance(base_val, torch.Tensor):
++                continue
++            rank = base_val.dim()
++            if dim_i < 0:
++                dim_i += rank
++            if not 0 <= dim_i < rank:
++                continue
++            size = _concrete_int(base_val.shape[dim_i])
++            if size is None:
++                continue
++
++            # Normalize bounds the same way torch does for step-1 slices.
++            eff_start = start_i + size if start_i < 0 else start_i
++            eff_end = end_i + size if end_i < 0 else end_i
++            eff_start = min(max(eff_start, 0), size)
++            eff_end = min(max(eff_end, 0), size)
++
++            groups.setdefault((base, dim_i), []).append((eff_start, eff_end, node))
++
++        for (base, dim), entries in groups.items():
++            if len(entries) < 2:
++                continue
++            entries = sorted(entries, key=lambda e: (e[0], e[1]))
++            if entries[0][0] != 0:
++                continue
++            prev_end = 0
++            tiling = True
++            for start, end, _ in entries:
++                if start != prev_end:
++                    tiling = False
++                    break
++                prev_end = end
++            size = _concrete_int(base.meta["val"].shape[dim])
++            if not tiling or prev_end != size:
++                continue
++            return base, dim, entries
++        return None
++
++    def _rewrite_slice_group(self, graph: fx.Graph, group: _SliceGroup) -> None:
++        """Replace the slices of a tiling group with one
++        ``split_with_sizes`` + ``getitem`` per slice."""
++        base, dim, entries = group
++        sizes = [end - start for start, end, _ in entries]
++        # Emit the trailing dimension as -1, the canonical form used by
++        # downstream pattern-matching passes; other dimensions are left
++        # in their (non-negative) normalized form.
++        rank = base.meta["val"].dim()
++        out_dim = -1 if dim == rank - 1 else dim
++        positions = {id(n): i for i, n in enumerate(graph.nodes)}
++
++        first = min((node for _, _, node in entries), key=lambda n: positions[id(n)])
++        with graph.inserting_before(first):
++            split_node = graph.call_function(SPLIT_OP, (base, sizes, out_dim))
++
++        split_val = None
++        try:
++            split_val = SPLIT_OP(base.meta["val"], sizes, dim)
++        except Exception:
++            pass
++        if split_val is not None:
++            split_node.meta["val"] = split_val
++
++        for index, (_, _, node) in enumerate(entries):
++            with graph.inserting_before(node):
++                getitem = graph.call_function(operator.getitem, (split_node, index))
++            if split_val is not None:
++                try:
++                    getitem.meta["val"] = split_val[index]
++                except Exception:
++                    pass
++            node.replace_all_uses_with(getitem)
++            graph.erase_node(node)

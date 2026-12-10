@@ -1,0 +1,286 @@
+diff --git a/python/sglang/srt/sampling/logit_bias.py b/python/sglang/srt/sampling/logit_bias.py
+index f95a1bd..1103167 100644
+--- a/python/sglang/srt/sampling/logit_bias.py
++++ b/python/sglang/srt/sampling/logit_bias.py
+@@ -1,6 +1,12 @@
+ """The logit_bias stage: each request's entries are written once at admission into
+ a per-slot store, gathered by slot at each launch, and added to the logits at
+-their token ids."""
++their token ids.
++
++The CUDA path does the whole stage in two small Triton kernels (one gather,
++one apply). After the first launch of each pointer-alignment/dtype combination
++the packed C launcher is called directly, so a steady-state step pays only for
++the two launches. Everything else keeps the original torch implementation,
++which also serves the CPU tensors used by other backends and the tests."""
+ 
+ from __future__ import annotations
+ 
+@@ -12,6 +18,16 @@ import torch
+ 
+ from sglang.srt.utils.device import async_h2d_tensor
+ 
++try:  # Triton powers the fast CUDA path; platforms without it use the torch path.
++    import triton
++    import triton.language as tl
++
++    _HAS_TRITON = True
++except ImportError:  # pragma: no cover - non-CUDA platforms
++    triton = None
++    tl = None
++    _HAS_TRITON = False
++
+ if TYPE_CHECKING:
+     from sglang.srt.sampling.sampling_batch_info import SamplingBatchInfo
+ 
+@@ -34,6 +50,121 @@ class LogitBiasEntries(NamedTuple):
+         )
+ 
+ 
++# Programs handle _BLOCK entries each; _SCAN is the width of the in-program
++# scan of the batch's counts. Both are fixed so a size change never
++# re-specializes the kernels.
++_BLOCK = 1024
++_SCAN = 1024
++
++if _HAS_TRITON:
++    # Triton's Python launch wrapper re-binds, re-specializes and re-hashes the
++    # arguments on every call, at several microseconds each. The only things
++    # that change a compiled binary are pointer 16-byte alignment and the
++    # logits' dtype (all other args are do_not_specialize), so after the first
++    # launch of a combination we keep the packed C launcher and call it
++    # directly: a steady-state step then pays only for the launch itself.
++    _GATHER_LAUNCHERS: Dict[tuple, tuple] = {}
++    _APPLY_LAUNCHERS: Dict[tuple, tuple] = {}
++    _raw_stream = getattr(torch._C, "_cuda_getCurrentRawStream", None)
++
++    def _current_stream(device):
++        """The current CUDA stream handle, via the C fast path."""
++        index = device.index or 0
++        if _raw_stream is not None:
++            return _raw_stream(index)
++        return torch.cuda.current_stream(device).cuda_stream
++
++    def _pack_launcher(kernel):
++        """The packed C-launcher arguments for `kernel`, or None when the kernel
++        needs per-launch scratch (then keep Triton's Python wrapper)."""
++        launcher = kernel._run
++        if launcher.global_scratch_size or launcher.profile_scratch_size:
++            return None
++        return (
++            launcher.launch,
++            kernel.function,
++            launcher.launch_cooperative_grid,
++            launcher.launch_pdl,
++            kernel.packed_metadata,
++            launcher.arg_annotations,
++            launcher.kernel_signature,
++        )
++
++    def _raw_launch(entry, grid0, grid1, stream, args):
++        """Launch a packed kernel, skipping the re-binding and specialization
++        pass: the pointer alignments in its cache key are the only facts the
++        binary relies on besides the dtypes."""
++        launcher, fn, coop, pdl, pmd, ann, sig = entry
++        launcher(
++            grid0, grid1, 1, stream, fn, coop, pdl, pmd,
++            None, None, None, None, None, ann, sig, args,
++        )
++
++
++if _HAS_TRITON:
++
++    @triton.jit(do_not_specialize=("cap", "n"))
++    def _logit_bias_gather(
++        offsets_ptr,  # *int32 [bs]
++        counts_ptr,  # *int32 [bs]
++        buf_ptr,  # *int32 [2, cap]: row 0 token ids, row 1 fp32 value bits
++        rows_ids_out,  # *int64 [2n]: first n are the rows, last n the token ids
++        vals_out,  # *fp32 [n]
++        cap,  # buffer width: ids and values live in side-by-side rows
++        n,  # batch entry count; also the ids half's offset
++        BLOCK: tl.constexpr,
++        SCAN: tl.constexpr,
++    ):
++        # One program per (batch row, entry tile). Entry positions are packed
++        # in batch-row order, so row r's first entry follows every entry of
++        # the earlier rows; those counts are scalar, so a few masked vector
++        # loads plus reductions yield that output position. The buffer index
++        # of the entries is just the row's offset.
++        r = tl.program_id(0)
++        tile = tl.program_id(1)
++        count = tl.load(counts_ptr + r)
++        if count == 0:
++            return
++        jj = tl.arange(0, SCAN)
++        out_start = tl.zeros((), tl.int32)
++        for base in range(0, r, SCAN):
++            out_start += tl.sum(
++                tl.load(counts_ptr + base + jj, mask=base + jj < r, other=0)
++            )
++        buf_start = tl.load(offsets_ptr + r)
++        idx = tile * BLOCK + tl.arange(0, BLOCK)
++        m = idx < count
++        pos = out_start + idx
++        tl.store(rows_ids_out + pos, r.to(tl.int64), mask=m)
++        ids = tl.load(buf_ptr + buf_start + idx, mask=m, other=0)
++        tl.store(rows_ids_out + n + pos, ids.to(tl.int64), mask=m)
++        vals = tl.load(buf_ptr + cap + buf_start + idx, mask=m, other=0)
++        tl.store(vals_out + pos, vals.to(tl.float32, bitcast=True), mask=m)
++
++    @triton.jit(do_not_specialize=("n", "rows_per_request", "row_stride", "col_stride"))
++    def _logit_bias_apply(
++        logits_ptr,
++        rows_ptr,  # *int64 [n]
++        ids_ptr,  # *int64 [n]
++        vals_ptr,  # *fp32 [n]
++        n,
++        rows_per_request,
++        row_stride,  # elements per row of the 2-D logits view
++        col_stride,  # elements per column
++        BLOCK: tl.constexpr,
++    ):
++        idx = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
++        m = idx < n
++        r = tl.load(rows_ptr + idx, mask=m, other=0)
++        t = tl.load(ids_ptr + idx, mask=m, other=0)
++        v = tl.load(vals_ptr + idx, mask=m, other=0)
++        for k in range(rows_per_request):
++            p = logits_ptr + (r * rows_per_request + k) * row_stride + t * col_stride
++            x = tl.load(p, mask=m, other=0)
++            # Add in fp32 and round once to the logits' dtype, as before.
++            tl.store(p, (x.to(tl.float32) + v).to(x.dtype), mask=m)
++
++
+ class LogitBiasRows(NamedTuple):
+     """One launch's logit_bias entries, gathered by slot: entry i adds values[i]
+     to batch row rows[i] at token_ids[i]."""
+@@ -45,6 +176,44 @@ class LogitBiasRows(NamedTuple):
+     def apply(self, logits: torch.Tensor, rows_per_request: int) -> None:
+         """Add each request's entries to its `rows_per_request` consecutive logits
+         rows, in place."""
++        n = self.rows.shape[0]
++        if n == 0:
++            return
++        if not (logits.is_cuda and _HAS_TRITON and self.rows.is_cuda):
++            self._apply_torch(logits, rows_per_request)
++            return
++        row_stride, col_stride = logits.stride()
++        args = (
++            logits,
++            self.rows,
++            self.token_ids,
++            self.values,
++            n,
++            rows_per_request,
++            row_stride,
++            col_stride,
++        )
++        grid = -(-n // _BLOCK)  # ceil-div, inline (cdiv is 1.5us)
++        key = (
++            logits.device.index or 0,
++            logits.dtype,
++            logits.data_ptr() & 15,
++            self.rows.data_ptr() & 15,
++            self.token_ids.data_ptr() & 15,
++            self.values.data_ptr() & 15,
++        )
++        entry = _APPLY_LAUNCHERS.get(key)
++        if entry is None:
++            # First launch of this combination: the wrapper compiles if needed
++            # and returns the binary, packed for the raw launches to come.
++            kernel = _logit_bias_apply[(grid,)](*args, _BLOCK)
++            entry = _pack_launcher(kernel)
++            if entry is not None:
++                _APPLY_LAUNCHERS[key] = entry
++        else:
++            _raw_launch(entry, grid, 1, _current_stream(logits.device), args)
++
++    def _apply_torch(self, logits: torch.Tensor, rows_per_request: int) -> None:
+         logits = logits.unflatten(0, (-1, rows_per_request))
+         index = (self.rows, slice(None), self.token_ids)
+         # In the bias's own dtype, so the sum rounds once to the logits dtype.
+@@ -125,8 +294,82 @@ class LogitBiasStore:
+         None when no row has a logit_bias."""
+         if not self.has_logit_bias_host[slots].any():
+             return None
+-        num_entries = int(self.counts_host[slots].sum())
++        host_counts = self.counts_host[slots]
++        num_entries = int(host_counts.sum())
++        device = offsets.device
++        if num_entries == 0:
++            return LogitBiasRows(
++                rows=torch.empty(0, dtype=torch.int64, device=device),
++                token_ids=torch.empty(0, dtype=torch.int64, device=device),
++                values=torch.empty(0, dtype=torch.float32, device=device),
++            )
++        if (
++            device.type == "cuda"
++            and _HAS_TRITON
++            and offsets.dtype is torch.int32
++            and counts.dtype is torch.int32
++            and offsets.dim() == 1
++            and counts.dim() == 1
++            and offsets.is_contiguous()
++            and counts.is_contiguous()
++        ):
++            return self._gather_triton(offsets, counts, host_counts, num_entries)
++        return self._gather_torch(offsets, counts, num_entries, device)
++
++    def _gather_triton(
++        self,
++        offsets: torch.Tensor,
++        counts: torch.Tensor,
++        host_counts: np.ndarray,
++        num_entries: int,
++    ) -> LogitBiasRows:
++        """The CUDA fast path: one kernel writes all three outputs. The batch
++        entry count and the max per-row count come from the host-side counts,
++        which agree with `counts` by construction."""
+         device = offsets.device
++        # One int64 block holds the rows and the ids, two allocations in all.
++        ids_rows = torch.empty(2 * num_entries, dtype=torch.int64, device=device)
++        values = torch.empty(num_entries, dtype=torch.float32, device=device)
++        args = (
++            offsets,
++            counts,
++            self.buffer,
++            ids_rows,
++            values,
++            self.buffer.shape[1],
++            num_entries,
++        )
++        bs = offsets.shape[0]
++        max_count = int(host_counts.max())
++        grid = (bs, -(-max_count // _BLOCK))  # ceil-div, inline (cdiv is 1.5us)
++        key = (
++            device.index or 0,
++            offsets.data_ptr() & 15,
++            counts.data_ptr() & 15,
++            self.buffer.data_ptr() & 15,
++            ids_rows.data_ptr() & 15,
++            values.data_ptr() & 15,
++        )
++        entry = _GATHER_LAUNCHERS.get(key)
++        if entry is None:
++            # First launch of this combination: the wrapper compiles if needed
++            # and returns the binary, packed for the raw launches to come.
++            kernel = _logit_bias_gather[grid](*args, _BLOCK, _SCAN)
++            entry = _pack_launcher(kernel)
++            if entry is not None:
++                _GATHER_LAUNCHERS[key] = entry
++        else:
++            _raw_launch(entry, grid[0], grid[1], _current_stream(device), args)
++        return LogitBiasRows(
++            rows=ids_rows[:num_entries],
++            token_ids=ids_rows[num_entries:],
++            values=values,
++        )
++
++    def _gather_torch(
++        self, offsets: torch.Tensor, counts: torch.Tensor, num_entries: int, device
++    ) -> LogitBiasRows:
++        """The torch implementation: correct for any device and index dtype."""
+         counts = counts.long()
+         rows = torch.repeat_interleave(counts, output_size=num_entries)
+         # Entry j of row r is the r-th run's j-th: its offset minus the entries

@@ -1,0 +1,17 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+142720 inodes (152323 blocks) to write
+
+
+created 85532 files
+created 15954 directories
+created 2141 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+0
+1
+workspace ready: /home/user/infra-bench/.run/runs/qwen-vllm-sliced-qkv-fusion-fallback-r3/workspace
+agent exit code: 0  events: 524
+patch: /home/user/infra-bench/.run/runs/qwen-vllm-sliced-qkv-fusion-fallback-r3/patch.diff (336 lines)
+diff --git a/vllm/compilation/passes/utility/split_coalescing.py b/vllm/compilation/passes/utility/split_coalescing.py

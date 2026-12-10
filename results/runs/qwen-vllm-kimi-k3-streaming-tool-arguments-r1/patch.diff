@@ -1,0 +1,427 @@
+diff --git a/vllm/tool_parsers/kimi_k3_tool_parser.py b/vllm/tool_parsers/kimi_k3_tool_parser.py
+index f36a07b..29a02b9 100644
+--- a/vllm/tool_parsers/kimi_k3_tool_parser.py
++++ b/vllm/tool_parsers/kimi_k3_tool_parser.py
+@@ -52,6 +52,7 @@ from vllm.entrypoints.openai.chat_completion.protocol import (
+ from vllm.entrypoints.openai.responses.protocol import ResponsesRequest
+ from vllm.exceptions import VLLMValidationError
+ from vllm.logger import init_logger
++from vllm.renderers.chat_utils import make_tool_call_id
+ from vllm.tokenizers import TokenizerLike
+ from vllm.tool_parsers.abstract_tool_parser import Tool, ToolParser
+ 
+@@ -60,6 +61,12 @@ logger = init_logger(__name__)
+ _O, _C, _S = r"<\|open\|>", r"<\|close\|>", r"<\|sep\|>"
+ _TEXT_UNTIL_SEP = r"(?:(?!" + _S + r").)*?"
+ 
++_OPEN_TAG = "<|open|>"
++_CLOSE_TAG = "<|close|>"
++# proper prefixes of `<|sep|>` (also the empty string)
++_SEP_PREFIXES = ("", "<", "<|", "<|s", "<|se", "<|sep", "<|sep|>")
++_WS_PREFIX_RE = re.compile(r"\s*")
++
+ 
+ def _partial_tag_overlap(text: str, tag: str) -> int:
+     max_len = min(len(text), len(tag) - 1)
+@@ -69,6 +76,42 @@ def _partial_tag_overlap(text: str, tag: str) -> int:
+     return 0
+ 
+ 
++def _close_marker_hold(text: str, words: tuple[str, ...]) -> int:
++    """Length of the longest suffix of `text` that could still be the start
++    of a ``<|close|>`` marker closing one of `words`, with optional
++    whitespace inside the marker (e.g. ``<|close|>  argument  <|sep|>``).
++
++    Text must not be emitted or scanned past this suffix: more generated
++    text could still turn it into a real closing marker.
++    """
++    tag = _CLOSE_TAG
++    n = len(text)
++    hold = 0
++    for k in range(min(n, len(tag) - 1), 0, -1):
++        if text.endswith(tag[:k]):
++            hold = k
++            break
++    i = text.rfind(tag)
++    if i >= 0:
++        rest = text[i + len(tag):]
++        w = _WS_PREFIX_RE.match(rest).end()
++        s = rest[w:]
++        for word in words:
++            if s.startswith(word):
++                m2 = _WS_PREFIX_RE.match(rest, w + len(word))
++                if rest[w + len(word) + m2.end():] in _SEP_PREFIXES:
++                    hold = max(hold, n - i)
++            elif word.startswith(s):
++                hold = max(hold, n - i)
++    return hold
++
++
++def _json_str_inner(s: str) -> str:
++    """Escape `s` as the inside of a JSON string, exactly as `json.dumps`
++    would (quotes/control chars escaped, non-ASCII kept as-is)."""
++    return json.dumps(s, ensure_ascii=False)[1:-1]
++
++
+ class KimiK3ToolParser(ToolParser):
+     supports_required_and_named = False
+     # Enables the vLLM-side XTML structural tag builder
+@@ -134,12 +177,23 @@ class KimiK3ToolParser(ToolParser):
+             re.DOTALL,
+         )
+         self._call_close_re = re.compile(_C + r"\s*call\s*" + _S)
++        # Streaming variants of the opening/closing markers, matched at a
++        # known marker position so chunks may split a marker anywhere.
++        self._call_open_re = re.compile(
++            _O + r"\s*call\s+(?P<attrs>" + _TEXT_UNTIL_SEP + r")" + _S
++        )
++        self._arg_open_re = re.compile(
++            _O + r"\s*argument\s+(?P<attrs>" + _TEXT_UNTIL_SEP + r")" + _S
++        )
++        self._arg_close_re = re.compile(_C + r"\s*argument\s*" + _S)
+ 
+         # streaming state
+         self._sent_content_idx = 0
+         self._sent_tool_call_count = 0
+-        self._stream_call_close_idx = 0
+-        self._stream_call_parse_idx = 0
++        self._tools_open_idx = -1
++        self._tools_done = False
++        self._scan_idx = 0
++        self._stream_call: dict | None = None
+ 
+         if not self.model_tokenizer:
+             raise ValueError(
+@@ -230,14 +284,7 @@ class KimiK3ToolParser(ToolParser):
+             arg_attrs = self._attrs(arg_match["attrs"])
+             key = arg_attrs.get("key", "")
+             arg_type = arg_attrs.get("type", "string")
+-            raw_value = arg_match["val"]
+-            if arg_type == "string":
+-                arguments[key] = raw_value
+-            else:
+-                try:
+-                    arguments[key] = json.loads(raw_value)
+-                except json.JSONDecodeError:
+-                    arguments[key] = raw_value
++            arguments[key] = self._decode_arg_value(arg_type, arg_match["val"])
+         if not tool_name:
+             return None
+         return ToolCall(
+@@ -248,6 +295,20 @@ class KimiK3ToolParser(ToolParser):
+             ),
+         )
+ 
++    def _decode_arg_value(self, arg_type: str, raw_value: str):
++        """Decode one argument value per its `type=` tag.
++
++        Strings pass through raw; everything else is JSON-decoded, falling
++        back to the raw text when the JSON is malformed so a broken value
++        never raises.
++        """
++        if arg_type == "string":
++            return raw_value
++        try:
++            return json.loads(raw_value)
++        except json.JSONDecodeError:
++            return raw_value
++
+     def _strip_response_content(self, text: str) -> str | None:
+         """Strip XTML response/message markers from generated response text.
+ 
+@@ -368,43 +429,258 @@ class KimiK3ToolParser(ToolParser):
+         delta_token_ids: Sequence[int],
+         request: ChatCompletionRequest,
+     ) -> DeltaMessage | None:
+-        content = self._extract_response_content(current_text)
+-        m_tools = self._tools_open_re.search(current_text)
+-        if m_tools is None:
+-            return DeltaMessage(content=content) if content else None
+-
+-        self._stream_call_parse_idx = max(self._stream_call_parse_idx, m_tools.end())
+-        self._stream_call_close_idx = max(self._stream_call_close_idx, m_tools.end())
+-        new_calls: list[ToolCall] = []
++        text = current_text
++        content = self._extract_response_content(text)
++        if self._tools_open_idx < 0:
++            m_tools = self._find_tools_open(text)
++            if m_tools is None:
++                return DeltaMessage(content=content) if content else None
++            self._tools_open_idx = m_tools.start()
++            self._scan_idx = m_tools.end()
++
++        finished: list[dict] = []
++        self._step_tools(text, finished)
++
++        call = self._stream_call
++        if call is not None and call["arg"] is not None and call["arg"]["str"]:
++            # Flush string value text up to the parked scan cursor; the held
++            # suffix may still grow into the argument's closing marker.
++            sent, end = call["arg_sent"], self._scan_idx
++            if end > sent:
++                call["pieces"].append(_json_str_inner(text[sent:end]))
++                call["arg_sent"] = end
++
++        deltas = [self._make_delta(c) for c in finished if c["pieces"]]
++        if call is not None and call["pieces"]:
++            deltas.append(self._make_delta(call))
++        if not content and not deltas:
++            return None
++        return DeltaMessage(content=content, tool_calls=deltas)
++
++    def _find_tools_open(self, text: str) -> re.Match | None:
++        """Locate `<|open|>tools<|sep|>` before the tools channel starts.
++
++        Returns the match, or None with the scan cursor parked so the next
++        chunk resumes without rescanning settled positions.
++        """
++        n = len(text)
+         while True:
+-            m_close = self._call_close_re.search(
+-                current_text, self._stream_call_close_idx, partial=True
+-            )
+-            if m_close.partial:
+-                self._stream_call_close_idx = m_close.start()
++            pos = text.find(_OPEN_TAG, self._scan_idx)
++            if pos < 0:
++                self._scan_idx = n - _partial_tag_overlap(text, _OPEN_TAG)
++                return None
++            m = self._tools_open_re.match(text, pos, partial=True)
++            if m is None:
++                self._scan_idx = pos + len(_OPEN_TAG)
++            elif m.partial:
++                self._scan_idx = pos
++                return None
++            else:
++                return m
++
++    def _step_tools(self, text: str, finished: list[dict]) -> None:
++        """Consume complete markers in the tools channel.
++
++        Markers are matched at their tag position with partial matching so a
++        chunk boundary may fall anywhere inside one. The scan cursor only
++        moves forward; completed calls and arguments are never revisited.
++        """
++        while not self._tools_done and self._scan_idx < len(text):
++            call = self._stream_call
++            arg = call["arg"] if call is not None else None
++            if arg is not None:
++                # An open argument's value swallows everything (including
++                # other openers) until its first closing marker, mirroring
++                # the non-greedy value in _arg_re.
++                openers: tuple[re.Pattern, ...] = ()
++                closers = (
++                    self._arg_close_re,
++                    self._call_close_re,
++                    self._tools_close_re,
++                )
++            elif call is not None:
++                openers = (self._arg_open_re,)
++                closers = (self._call_close_re, self._tools_close_re)
++            else:
++                openers = (self._call_open_re,)
++                closers = (self._tools_close_re,)
++
++            pos_o = text.find(_OPEN_TAG, self._scan_idx) if openers else -1
++            pos_c = text.find(_CLOSE_TAG, self._scan_idx) if closers else -1
++            if pos_o < 0 and pos_c < 0:
++                self._park(text)
++                return
++            if pos_c < 0 or (pos_o >= 0 and pos_o <= pos_c):
++                pos, patterns, tag_len = pos_o, openers, len(_OPEN_TAG)
++            else:
++                pos, patterns, tag_len = pos_c, closers, len(_CLOSE_TAG)
++
++            match = None
++            for pattern in patterns:
++                m = pattern.match(text, pos, partial=True)
++                if m is None:
++                    continue
++                if m.partial:
++                    self._scan_idx = pos
++                    return
++                match = (pattern, m)
+                 break
+-            self._stream_call_close_idx = m_close.end()
+-            for call_match in self._call_re.finditer(
+-                current_text, self._stream_call_parse_idx, m_close.end()
+-            ):
+-                tool_call = self._decode_call(call_match["attrs"], call_match["body"])
+-                if tool_call is not None:
+-                    new_calls.append(tool_call)
+-                self._stream_call_parse_idx = call_match.end()
+-
+-        if not new_calls:
+-            return DeltaMessage(content=content) if content else None
+-
+-        deltas = [
+-            DeltaToolCall(
+-                index=self._sent_tool_call_count + i,
+-                id=tc.id,
+-                type="function",
+-                function=DeltaFunctionCall(
+-                    name=tc.function.name, arguments=tc.function.arguments
+-                ).model_dump(exclude_none=True),
++            if match is None:
++                self._scan_idx = pos + tag_len
++                continue
++
++            done = self._handle_marker(text, match[0], match[1])
++            if done is not None:
++                finished.append(done)
++
++    def _handle_marker(
++        self, text: str, pattern: re.Pattern, m: re.Match
++    ) -> dict | None:
++        call = self._stream_call
++        if pattern is self._call_open_re:
++            self._stream_call = self._new_call(m)
++            self._scan_idx = m.end()
++        elif pattern is self._arg_open_re:
++            self._open_arg(call, m)
++            self._scan_idx = m.end()
++        elif pattern is self._arg_close_re:
++            self._close_arg(text, call, m.start())
++            self._scan_idx = m.end()
++        elif pattern is self._call_close_re:
++            done = self._close_call(text, m.start())
++            self._scan_idx = m.end()
++            return done
++        else:  # self._tools_close_re
++            done = self._close_call(text, m.start())
++            self._tools_done = True
++            self._stream_call = None
++            self._scan_idx = m.end()
++            return done
++        return None
++
++    def _new_call(self, m: re.Match) -> dict:
++        """State for a call whose opener just completed.
++
++        A call without a `tool=` attribute is still tracked (its markers
++        must be consumed) but never emitted and takes no index.
++        """
++        name = self._attrs(m["attrs"]).get("tool", "")
++        call: dict = {
++            "name": name,
++            "arg": None,
++            "arg_start": 0,
++            "arg_sent": 0,
++            "first_arg": True,
++            "sent": False,
++            "quote_pending": False,
++            "pieces": ["{"] if name else [],
++        }
++        if name:
++            call["index"] = self._sent_tool_call_count
++            call["id"] = make_tool_call_id()
++            self._sent_tool_call_count += 1
++        else:
++            call["index"] = None
++            call["id"] = None
++        return call
++
++    def _open_arg(self, call: dict, m: re.Match) -> None:
++        attrs = self._attrs(m["attrs"])
++        arg_type = attrs.get("type", "string")
++        start = m.end()
++        call["arg"] = {
++            "key": attrs.get("key", ""),
++            "type": arg_type,
++            "str": arg_type == "string",
++        }
++        call["arg_start"] = start
++        call["arg_sent"] = start
++        # String arguments stream: the key and opening quote are known as
++        # soon as the opener is, so they go out immediately.
++        if call["index"] is not None and call["arg"]["str"]:
++            sep = "" if call["first_arg"] else ", "
++            call["first_arg"] = False
++            quote = '"' if call["quote_pending"] else ""
++            call["quote_pending"] = False
++            key = json.dumps(call["arg"]["key"], ensure_ascii=False)
++            call["pieces"].append(f"{quote}{sep}{key}: \"")
++
++    def _close_arg(self, text: str, call: dict, body_end: int) -> None:
++        arg = call["arg"]
++        call["arg"] = None
++        if call["index"] is None:
++            return
++        if arg["str"]:
++            # The closing quote is deferred to the next piece for this call
++            # (the next argument's key piece or the call close), which may
++            # arrive in a later chunk.
++            tail = _json_str_inner(text[call["arg_sent"] : body_end])
++            if tail:
++                call["pieces"].append(tail)
++            call["quote_pending"] = True
++            return
++        # Non-string arguments carry no value until the argument is closed,
++        # so the whole key/value piece goes out now, normalized exactly as
++        # the non-streaming decode does.
++        sep = "" if call["first_arg"] else ", "
++        call["first_arg"] = False
++        quote = '"' if call["quote_pending"] else ""
++        call["quote_pending"] = False
++        raw = text[call["arg_start"] : body_end]
++        value = self._decode_arg_value(arg["type"], raw)
++        key = json.dumps(arg["key"], ensure_ascii=False)
++        value_str = json.dumps(value, ensure_ascii=False)
++        call["pieces"].append(f"{quote}{sep}{key}: " + value_str)
++
++    def _close_call(self, text: str, body_end: int) -> dict | None:
++        call = self._stream_call
++        if call is None:
++            return None
++        if call["arg"] is not None:
++            if call["arg"]["str"]:
++                # A call/tools end terminates an open string argument in
++                # place; an open non-string argument has no complete value
++                # yet, so it is dropped.
++                self._close_arg(text, call, body_end)
++            else:
++                call["arg"] = None
++        if call["index"] is not None:
++            close = '"' if call["quote_pending"] else ""
++            call["pieces"].append(close + "}")
++        self._stream_call = None
++        return call
++
++    def _park(self, text: str) -> None:
++        """Pull the scan cursor back over a suffix that could still grow into
++        a marker this state needs to see, so the next chunk rescans it."""
++        tail = text[self._scan_idx :]
++        call = self._stream_call
++        arg = call["arg"] if call is not None else None
++        if arg is not None:
++            hold = _close_marker_hold(tail, ("argument", "call", "tools"))
++        elif call is not None:
++            hold = max(
++                _partial_tag_overlap(tail, _OPEN_TAG),
++                _close_marker_hold(tail, ("call", "tools")),
+             )
+-            for i, tc in enumerate(new_calls)
+-        ]
+-        self._sent_tool_call_count += len(new_calls)
+-        return DeltaMessage(content=content, tool_calls=deltas)
++        else:
++            hold = max(
++                _partial_tag_overlap(tail, _OPEN_TAG),
++                _close_marker_hold(tail, ("tools",)),
++            )
++        self._scan_idx = len(text) - hold
++
++    def _make_delta(self, call: dict) -> DeltaToolCall:
++        first = not call["sent"]
++        call["sent"] = True
++        function = DeltaFunctionCall(
++            name=call["name"] if first else None,
++            arguments="".join(call["pieces"]),
++        )
++        call["pieces"] = []
++        return DeltaToolCall(
++            index=call["index"],
++            id=call["id"] if first else None,
++            type="function" if first else None,
++            function=function,
++        )

@@ -1,0 +1,286 @@
+diff --git a/vllm/tool_parsers/kimi_k3_tool_parser.py b/vllm/tool_parsers/kimi_k3_tool_parser.py
+index f36a07b..eaf37d3 100644
+--- a/vllm/tool_parsers/kimi_k3_tool_parser.py
++++ b/vllm/tool_parsers/kimi_k3_tool_parser.py
+@@ -52,6 +52,7 @@ from vllm.entrypoints.openai.chat_completion.protocol import (
+ from vllm.entrypoints.openai.responses.protocol import ResponsesRequest
+ from vllm.exceptions import VLLMValidationError
+ from vllm.logger import init_logger
++from vllm.renderers.chat_utils import make_tool_call_id
+ from vllm.tokenizers import TokenizerLike
+ from vllm.tool_parsers.abstract_tool_parser import Tool, ToolParser
+ 
+@@ -133,13 +134,33 @@ class KimiK3ToolParser(ToolParser):
+             _O + r"\s*response\s*" + _S + r"(?P<c>.*?)" + _C + r"\s*response\s*" + _S,
+             re.DOTALL,
+         )
++        # Streaming scan uses the opener/closer halves of the call and
++        # argument block patterns (same heads as _call_re / _arg_re) so a
++        # marker is recognized at the exact point it becomes complete.
++        self._call_open_re = re.compile(
++            _O + r"\s*call\s+(?P<attrs>" + _TEXT_UNTIL_SEP + r")" + _S
++        )
++        self._arg_open_re = re.compile(
++            _O + r"\s*argument\s+(?P<attrs>" + _TEXT_UNTIL_SEP + r")" + _S
++        )
++        self._arg_close_re = re.compile(_C + r"\s*argument\s*" + _S)
+         self._call_close_re = re.compile(_C + r"\s*call\s*" + _S)
+ 
+         # streaming state
+         self._sent_content_idx = 0
+         self._sent_tool_call_count = 0
+-        self._stream_call_close_idx = 0
+-        self._stream_call_parse_idx = 0
++        # Incremental tools-channel scan. Positions are offsets into the
++        # accumulated text, which only ever grows, so they stay valid.
++        self._tools_open_end = None  # end of the tools-open marker, or None
++        self._tools_closed = False
++        self._scan_pos = 0  # next offset to inspect
++        self._call_open = False  # inside a call block
++        self._call_index = None  # delta index of the open call; None = dropped
++        self._args_emitted = 0  # args whose first piece was sent in this call
++        self._arg_open = False  # inside an argument block
++        self._arg_is_string = True
++        self._arg_key = ""
++        self._arg_value_start = 0
+ 
+         if not self.model_tokenizer:
+             raise ValueError(
+@@ -358,6 +379,190 @@ class KimiK3ToolParser(ToolParser):
+                 tools_called=False, tool_calls=[], content=model_output
+             )
+ 
++    @staticmethod
++    def _json_string_body(text: str) -> str:
++        """`text` escaped as the inside of a JSON string literal.
++
++        `json.dumps(..., ensure_ascii=False)` without the surrounding quotes:
++        `"` -> `\"`, control chars -> `\\n`-style escapes, non-ASCII kept.
++        """
++        return json.dumps(text, ensure_ascii=False)[1:-1]
++
++    @staticmethod
++    def _encode_arg_value(raw: str) -> str:
++        """JSON encoding of a non-string argument value.
++
++        JSON-decoded and re-dumped in Python's default layout (so `{"a":1}`
++        becomes `{"a": 1}`); invalid JSON is sent as a JSON string. Same
++        normalisation `_decode_call` applies.
++        """
++        try:
++            return json.dumps(json.loads(raw), ensure_ascii=False)
++        except json.JSONDecodeError:
++            return json.dumps(raw, ensure_ascii=False)
++
++    @staticmethod
++    def _find_marker(text: str, pos: int, patterns: tuple[re.Pattern, ...]) -> re.Match:
++        """Leftmost match of any `patterns` at or after `pos`.
++
++        With `partial=True`, a marker split across chunks matches as a prefix
++        of the remaining text: the match is then partial and ends at the end
++        of `text`, so the caller must hold back from `m.start()`. When nothing
++        can match, a zero-width partial at the end of `text` is returned.
++        """
++        best: re.Match | None = None
++        for pattern in patterns:
++            m = pattern.search(text, pos, partial=True)
++            if m is None:
++                continue
++            if best is None or (m.start(), m.partial) < (best.start(), best.partial):
++                best = m
++        assert best is not None, "patterns must not be empty"
++        return best
++
++    def _scan_streaming_calls(self, text: str) -> list[DeltaToolCall]:
++        """Advance the incremental tools-channel scan over `text`.
++
++        Returns the tool-call deltas produced in this pass: at most one entry
++        per call, carrying all arguments text that became available for it.
++        For every completed, well-formed call the concatenated `arguments`
++        pieces equal what `extract_tool_calls` returns.
++        """
++        if self._tools_open_end is None:
++            m_tools = self._tools_open_re.search(text)
++            if m_tools is None:
++                return []
++            self._tools_open_end = m_tools.end()
++            self._scan_pos = m_tools.end()
++        if self._tools_closed:
++            return []
++
++        pos = self._scan_pos
++        n = len(text)
++        pieces: dict[int, list[str]] = {}
++        started: dict[int, tuple[str, str]] = {}
++
++        def emit(index: int | None, piece: str) -> None:
++            if index is not None and piece:
++                pieces.setdefault(index, []).append(piece)
++
++        def close_argument() -> None:
++            # The value of an open string argument was already flushed piece
++            # by piece, so only the closing quote is owed. An open argument
++            # of another type was never sent and is dropped.
++            if self._arg_open and self._arg_is_string:
++                emit(self._call_index, '"')
++            self._arg_open = False
++
++        def close_call() -> None:
++            close_argument()
++            emit(self._call_index, "}")
++            self._call_open = False
++            self._call_index = None
++            self._args_emitted = 0
++
++        while pos < n:
++            if self._arg_open:
++                patterns = (
++                    self._arg_close_re,
++                    self._call_close_re,
++                    self._tools_close_re,
++                )
++            elif self._call_open:
++                patterns = (
++                    self._arg_open_re,
++                    self._call_close_re,
++                    self._tools_close_re,
++                )
++            else:
++                patterns = (self._call_open_re, self._tools_close_re)
++            m = self._find_marker(text, pos, patterns)
++            if m.partial:
++                # No marker is complete yet (m.start() is where one could
++                # still begin): flush string-value text up to that point and
++                # wait for more of the marker.
++                if self._arg_open and self._arg_is_string:
++                    body = self._json_string_body(text[pos : m.start()])
++                    emit(self._call_index, body)
++                pos = m.start()
++                break
++            start = m.start()
++            if start > pos and self._arg_open and self._arg_is_string:
++                emit(self._call_index, self._json_string_body(text[pos:start]))
++            pos = m.end()
++            if m.re is self._call_open_re:
++                name = self._attrs(m["attrs"]).get("tool", "")
++                self._call_open = True
++                self._args_emitted = 0
++                if name:
++                    self._call_index = self._sent_tool_call_count
++                    self._sent_tool_call_count += 1
++                    started[self._call_index] = (name, make_tool_call_id())
++                    emit(self._call_index, "{")
++                else:
++                    # No tool name: drop the whole call, as _decode_call does.
++                    self._call_index = None
++            elif m.re is self._arg_open_re:
++                attrs = self._attrs(m["attrs"])
++                self._arg_open = True
++                self._arg_is_string = attrs.get("type", "string") == "string"
++                self._arg_key = attrs.get("key", "")
++                self._arg_value_start = pos
++                if self._arg_is_string:
++                    head = json.dumps(self._arg_key, ensure_ascii=False) + ': "'
++                    if self._args_emitted:
++                        head = ", " + head
++                    self._args_emitted += 1
++                    emit(self._call_index, head)
++                # Other types are held until their closing marker.
++            elif m.re is self._arg_close_re:
++                if self._arg_is_string:
++                    emit(self._call_index, '"')
++                else:
++                    value = self._encode_arg_value(text[self._arg_value_start : start])
++                    sep = ", " if self._args_emitted else ""
++                    self._args_emitted += 1
++                    emit(
++                        self._call_index,
++                        sep
++                        + json.dumps(self._arg_key, ensure_ascii=False)
++                        + ": "
++                        + value,
++                    )
++                self._arg_open = False
++            elif m.re is self._call_close_re:
++                close_call()
++            else:  # _tools_close_re
++                if self._call_open:
++                    close_call()
++                self._tools_closed = True
++                break
++        self._scan_pos = pos
++
++        deltas: list[DeltaToolCall] = []
++        for index in sorted(pieces):
++            arguments = "".join(pieces[index])
++            if index in started:
++                name, call_id = started[index]
++                function = DeltaFunctionCall(name=name, arguments=arguments)
++                deltas.append(
++                    DeltaToolCall(
++                        index=index,
++                        id=call_id,
++                        type="function",
++                        function=function.model_dump(exclude_none=True),
++                    )
++                )
++            else:
++                function = DeltaFunctionCall(arguments=arguments)
++                deltas.append(
++                    DeltaToolCall(
++                        index=index,
++                        function=function.model_dump(exclude_none=True),
++                    )
++                )
++        return deltas
++
+     def extract_tool_calls_streaming(
+         self,
+         previous_text: str,
+@@ -369,42 +574,7 @@ class KimiK3ToolParser(ToolParser):
+         request: ChatCompletionRequest,
+     ) -> DeltaMessage | None:
+         content = self._extract_response_content(current_text)
+-        m_tools = self._tools_open_re.search(current_text)
+-        if m_tools is None:
+-            return DeltaMessage(content=content) if content else None
+-
+-        self._stream_call_parse_idx = max(self._stream_call_parse_idx, m_tools.end())
+-        self._stream_call_close_idx = max(self._stream_call_close_idx, m_tools.end())
+-        new_calls: list[ToolCall] = []
+-        while True:
+-            m_close = self._call_close_re.search(
+-                current_text, self._stream_call_close_idx, partial=True
+-            )
+-            if m_close.partial:
+-                self._stream_call_close_idx = m_close.start()
+-                break
+-            self._stream_call_close_idx = m_close.end()
+-            for call_match in self._call_re.finditer(
+-                current_text, self._stream_call_parse_idx, m_close.end()
+-            ):
+-                tool_call = self._decode_call(call_match["attrs"], call_match["body"])
+-                if tool_call is not None:
+-                    new_calls.append(tool_call)
+-                self._stream_call_parse_idx = call_match.end()
+-
+-        if not new_calls:
+-            return DeltaMessage(content=content) if content else None
+-
+-        deltas = [
+-            DeltaToolCall(
+-                index=self._sent_tool_call_count + i,
+-                id=tc.id,
+-                type="function",
+-                function=DeltaFunctionCall(
+-                    name=tc.function.name, arguments=tc.function.arguments
+-                ).model_dump(exclude_none=True),
+-            )
+-            for i, tc in enumerate(new_calls)
+-        ]
+-        self._sent_tool_call_count += len(new_calls)
+-        return DeltaMessage(content=content, tool_calls=deltas)
++        tool_calls = self._scan_streaming_calls(current_text)
++        if not content and not tool_calls:
++            return None
++        return DeltaMessage(content=content, tool_calls=tool_calls)

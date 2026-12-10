@@ -3,6 +3,7 @@
 # with the task statement as its only input. The container shares the host network so that the
 # agent can reach the model server on 127.0.0.1. Nothing from tests/ or solution/ is mounted.
 # Usage: run_opencode.sh <task_dir> <run_id> [timeout_seconds]
+# Optional: MODEL_PORT (default 8327) = port of the model server to use.
 # Needs: OPENCODE_BIN_DIR (folder holding the `opencode` binary).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; source "$HERE/env.sh"
@@ -10,7 +11,7 @@ TASK_DIR="$1"; RUN_ID="$2"; LIMIT="${3:-3600}"
 RUN="$RUN_ROOT/runs/$RUN_ID"; mkdir -p "$RUN/agent_home"; source "$TASK_DIR/environment/image.env"
 GPU=(-e CUDA_VISIBLE_DEVICES=); [ "$NEEDS_GPU" = 1 ] && GPU=(-e NVIDIA_VISIBLE_DEVICES=all -e NVIDIA_DRIVER_CAPABILITIES=compute,utility -e CUDA_VISIBLE_DEVICES="${AGENT_GPU:-1}")
 { cat "$TASK_DIR/instruction.md"; printf '\n\n---\nEnvironment: the repository is the current directory (/workspace/repo). Use `python` and `pytest` from PATH; the repository source is already first on PYTHONPATH, so your edits take effect immediately. Do not reinstall the project. Where the task text mentions $WORK_DIR, it is /tmp/w ($WORK_DIR/<repository name> is this directory, $WORK_DIR/venv is the Python environment).\n'; } > "$RUN/instruction.md"
-cp "$HERE/opencode.json" "$RUN/agent_home/opencode.json"
+sed "s#127.0.0.1:8327#127.0.0.1:${MODEL_PORT:-8327}#" "$HERE/opencode.json" > "$RUN/agent_home/opencode.json"
 date -u +%FT%TZ > "$RUN/started_at"
 set +e
 timeout "$LIMIT" enroot start --rw \

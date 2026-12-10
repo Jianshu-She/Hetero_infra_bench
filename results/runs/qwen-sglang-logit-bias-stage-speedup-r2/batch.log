@@ -1,0 +1,17 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+207345 inodes (192911 blocks) to write
+
+
+created 122812 files
+created 21653 directories
+created 2148 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+0
+1
+workspace ready: /home/user/infra-bench/.run/runs/qwen-sglang-logit-bias-stage-speedup-r2/workspace
+agent exit code: 0  events: 489
+patch: /home/user/infra-bench/.run/runs/qwen-sglang-logit-bias-stage-speedup-r2/patch.diff (345 lines)
+diff --git a/python/sglang/srt/sampling/logit_bias.py b/python/sglang/srt/sampling/logit_bias.py

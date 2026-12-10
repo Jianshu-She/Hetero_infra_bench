@@ -1,0 +1,21 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+66749 inodes (94484 blocks) to write
+
+
+created 40751 files
+created 8277 directories
+created 859 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+0
+1
+workspace ready: /home/user/infra-bench/.run/runs/qwen-vllm-multi-lora-cpu-backend-r3/workspace
+agent exit code: 124  events: 1850
+patch: /home/user/infra-bench/.run/runs/qwen-vllm-multi-lora-cpu-backend-r3/patch.diff (710 lines)
+diff --git a/vllm/executor/cpu_executor.py b/vllm/executor/cpu_executor.py
+diff --git a/vllm/lora/punica_wrapper/punica_cpu.py b/vllm/lora/punica_wrapper/punica_cpu.py
+diff --git a/vllm/lora/punica_wrapper/punica_selector.py b/vllm/lora/punica_wrapper/punica_selector.py
+diff --git a/vllm/worker/cpu_model_runner.py b/vllm/worker/cpu_model_runner.py
+diff --git a/vllm/worker/cpu_worker.py b/vllm/worker/cpu_worker.py

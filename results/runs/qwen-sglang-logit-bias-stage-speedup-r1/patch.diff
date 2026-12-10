@@ -1,0 +1,345 @@
+diff --git a/python/sglang/srt/sampling/logit_bias.py b/python/sglang/srt/sampling/logit_bias.py
+index f95a1bd..a74db9b 100644
+--- a/python/sglang/srt/sampling/logit_bias.py
++++ b/python/sglang/srt/sampling/logit_bias.py
+@@ -15,6 +15,14 @@ from sglang.srt.utils.device import async_h2d_tensor
+ if TYPE_CHECKING:
+     from sglang.srt.sampling.sampling_batch_info import SamplingBatchInfo
+ 
++try:
++    import triton
++    import triton.language as tl
++
++    _HAS_TRITON = True
++except ImportError:  # CPU-only installs still run the torch path below.
++    _HAS_TRITON = False
++
+ 
+ class LogitBiasEntries(NamedTuple):
+     """A request's logit_bias, parsed once. Raw bytes, so an admission joins every
+@@ -34,6 +42,228 @@ class LogitBiasEntries(NamedTuple):
+         )
+ 
+ 
++if _HAS_TRITON:
++
++    @triton.jit(do_not_specialize=["buffer_cap"])
++    def _gather_entries_kernel(
++        counts_ptr,  # [bs] int32
++        offsets_ptr,  # [bs] int32
++        buffer_ptr,  # [2, cap] int32, row 0 token ids, row 1 value bits
++        buffer_cap,
++        rows_ptr,  # out [n] int64
++        token_ids_ptr,  # out [n] int64
++        values_ptr,  # out [n] fp32
++        COUNT_BLOCK: tl.constexpr,
++        ENTRY_BLOCK: tl.constexpr,
++    ):
++        # Program per batch row: the row's run is copied whole, in entry order,
++        # at the row's prefix among all entries.
++        row = tl.program_id(0).to(tl.int32)
++        count = tl.load(counts_ptr + row)
++        if count > 0:
++            start = tl.load(offsets_ptr + row)
++            # The entries before this row: the earlier rows' counts, summed in
++            # masked COUNT_BLOCK chunks (one chunk at the typical batch sizes).
++            prefix = tl.zeros((), dtype=tl.int32)
++            for c0 in range(0, row, COUNT_BLOCK):
++                cidx = c0 + tl.arange(0, COUNT_BLOCK)
++                prefix += tl.sum(tl.load(counts_ptr + cidx, mask=cidx < row, other=0))
++            p = prefix.to(tl.int64)
++            values_row = buffer_ptr + buffer_cap
++            for e0 in range(0, count, ENTRY_BLOCK):
++                eidx = e0 + tl.arange(0, ENTRY_BLOCK)
++                m = eidx < count
++                out = p + eidx.to(tl.int64)
++                tl.store(rows_ptr + out, tl.full((ENTRY_BLOCK,), row, tl.int64), mask=m)
++                tl.store(
++                    token_ids_ptr + out,
++                    tl.load(buffer_ptr + start + eidx, mask=m).to(tl.int64),
++                    mask=m,
++                )
++                tl.store(
++                    values_ptr + out,
++                    tl.load(values_row + start + eidx, mask=m).to(tl.float32, bitcast=True),
++                    mask=m,
++                )
++
++    @triton.jit(
++        do_not_specialize=["n", "rows_per_request", "row_stride", "col_stride"]
++    )
++    def _apply_bias_kernel(
++        rows_ptr,  # [n] int64
++        token_ids_ptr,  # [n] int64
++        values_ptr,  # [n] fp32
++        logits_ptr,  # 2-D logits, element strides passed in
++        n,
++        rows_per_request,
++        row_stride,
++        col_stride,
++        BLOCK: tl.constexpr,
++    ):
++        # Entry i adds values[i] to row i's token, in its rows_per_request
++        # consecutive logits rows. The sum is one fp32 add rounded once to the
++        # logits' type, as the torch index_put did.
++        eidx = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
++        m = eidx < n
++        row = tl.load(rows_ptr + eidx.to(tl.int64), mask=m, other=0).to(tl.int64)
++        token = tl.load(token_ids_ptr + eidx.to(tl.int64), mask=m, other=0).to(tl.int64)
++        value = tl.load(values_ptr + eidx.to(tl.int64), mask=m, other=0.0)
++        out_dtype = logits_ptr.dtype.element_ty
++        first_row = row * rows_per_request * row_stride
++        col = token * col_stride
++        for s in range(rows_per_request):
++            off = first_row + s * row_stride + col
++            x = tl.load(logits_ptr + off, mask=m)
++            tl.store(logits_ptr + off, (x.to(tl.float32) + value).to(out_dtype), mask=m)
++
++    class _LaunchPlan:
++        """Replay of one compiled launch, per pointer-alignment-and-dtype class.
++
++        Both kernels above have every scalar argument `do_not_specialize`d and
++        fixed constexprs, so Triton specializes them only on the 16-byte
++        alignment class and dtype of the tensor arguments. The first call in a
++        class goes through the JIT dispatch (which compiles and caches the
++        kernel); the recorded launcher is then driven directly, skipping
++        Triton's per-launch argument binding, cache key and metadata
++        construction (~8 us a launch on this box). Only the constexpr tail is
++        kept from the recording; every tensor and scalar argument is passed
++        fresh on each call."""
++
++        __slots__ = ("jit_fn", "key_positions", "plans")
++
++        def __init__(self, jit_fn, key_positions):
++            # `args` is passed positionally, in kernel-parameter order, with the
++            # constexprs (and the compilation options) in `kwargs`.
++            self.jit_fn = jit_fn
++            self.key_positions = key_positions
++            self.plans = {}
++
++        def launch(self, args, kwargs, grid):
++            jit_fn = self.jit_fn
++            try:
++                key = tuple(
++                    (bool(args[i].data_ptr() & 15), args[i].dtype)
++                    for i in self.key_positions
++                )
++                plan = self.plans.get(key)
++            except Exception:
++                return jit_fn[grid](*args, **kwargs)
++            if plan is None:
++                plan = self._record(args, kwargs, key)
++                if plan is None:
++                    return jit_fn[grid](*args, **kwargs)
++                self.plans[key] = plan
++            elif _launch_hooked():
++                # A profiler hooked launches after the plan was recorded: the
++                # regular dispatch fires its hooks.
++                return jit_fn[grid](*args, **kwargs)
++            try:
++                device = _triton_driver.active.get_current_device()
++                stream = _triton_driver.active.get_current_stream(device)
++                values = [*args, *plan[3]]
++                plan[0].run(
++                    grid[0],
++                    1 if len(grid) < 2 else grid[1],
++                    1 if len(grid) < 3 else grid[2],
++                    stream,
++                    plan[1],
++                    plan[2],
++                    None,
++                    None,
++                    None,
++                    *values,
++                )
++            except Exception:
++                # A Triton build whose launcher moved after recording: drop the
++                # plan (the next call re-records or falls back) and dispatch now.
++                self.plans.pop(key, None)
++                return jit_fn[grid](*args, **kwargs)
++            return plan[0]
++
++        def _record(self, args, kwargs, key):
++            """The JIT dispatch just compiled and cached this class's kernel;
++            pull the compiled launcher out under Triton's own cache key."""
++            jit_fn = self.jit_fn
++            try:
++                if _launch_hooked():
++                    # A profiler hooks launches: keep the regular dispatch.
++                    return None
++                device = _triton_driver.active.get_current_device()
++                kernel_cache, kernel_key_cache, _, _, binder = jit_fn.device_caches[
++                    device
++                ]
++                # The same kwargs JITFunction.run binds with, so the key matches
++                # the one its dispatch stored the kernel under.
++                bound_args, specialization, options = binder(
++                    *args,
++                    **{
++                        **kwargs,
++                        "debug": kwargs.get("debug", jit_fn.debug)
++                        or _triton_knobs.runtime.debug,
++                        "instrumentation_mode": _triton_knobs.compilation.instrumentation_mode,
++                    },
++                )
++                compiled = kernel_cache.get(
++                    _triton_cache_key(kernel_key_cache, specialization, options)
++                )
++                if compiled is None:
++                    return None
++                # The launcher takes every parameter, constexprs included; the
++                # constexprs follow the positional arguments in order.
++                tail = tuple(bound_args.values())[len(args) :]
++                return (
++                    compiled,
++                    compiled.function,
++                    compiled.packed_metadata,
++                    tail,
++                )
++            except Exception:
++                # A Triton build whose internals moved: keep the JIT dispatch.
++                return None
++
++    class _JitLaunch:
++        """Plain Triton JIT dispatch, when the launcher internals above are
++        unavailable."""
++
++        __slots__ = ("jit_fn",)
++
++        def __init__(self, jit_fn):
++            self.jit_fn = jit_fn
++
++        def launch(self, args, kwargs, grid):
++            return self.jit_fn[grid](*args, **kwargs)
++
++    try:
++        from triton import knobs as _triton_knobs
++        from triton.knobs import HookChain
++        from triton.runtime import driver as _triton_driver
++        from triton.runtime.jit import compute_cache_key as _triton_cache_key
++
++        def _launch_hooked() -> bool:
++            """A profiler such as proton hooks Triton launches; empty hook
++            chains count as unhooked."""
++            return any(
++                hook is not None and not (isinstance(hook, HookChain) and not hook.calls)
++                for hook in (
++                    _triton_knobs.runtime.launch_enter_hook,
++                    _triton_knobs.runtime.launch_exit_hook,
++                )
++            )
++
++        # The tensors `gather` allocates come from the caching allocator
++        # (512-byte aligned, fixed dtypes), so only the caller's tensors vary
++        # the class; for `apply` that is the logits view's alignment and dtype.
++        _gather_launch = _LaunchPlan(_gather_entries_kernel, key_positions=(0, 1, 2))
++        _apply_launch = _LaunchPlan(_apply_bias_kernel, key_positions=(3,))
++    except ImportError:
++        # A Triton build without the launcher internals above.
++        def _launch_hooked() -> bool:  # noqa: F811
++            return True
++
++        _gather_launch = _JitLaunch(_gather_entries_kernel)
++        _apply_launch = _JitLaunch(_apply_bias_kernel)
++
++
+ class LogitBiasRows(NamedTuple):
+     """One launch's logit_bias entries, gathered by slot: entry i adds values[i]
+     to batch row rows[i] at token_ids[i]."""
+@@ -45,10 +275,42 @@ class LogitBiasRows(NamedTuple):
+     def apply(self, logits: torch.Tensor, rows_per_request: int) -> None:
+         """Add each request's entries to its `rows_per_request` consecutive logits
+         rows, in place."""
+-        logits = logits.unflatten(0, (-1, rows_per_request))
++        # The rows_per_request consecutive logits rows per request; a row count
++        # that does not divide by rows_per_request is rejected, as the fallback's
++        # unflatten below would reject it.
++        if rows_per_request <= 0 or logits.shape[0] % rows_per_request:
++            logits.unflatten(0, (-1, rows_per_request))
++            raise AssertionError("unflatten did not reject an invalid row count")
++        num_entries = self.rows.numel()
++        if num_entries == 0:
++            return None
++        if _HAS_TRITON and logits.device.type == "cuda" and logits.dtype in (
++            torch.float32,
++            torch.bfloat16,
++            torch.float16,
++        ):
++            # The kernel walks the 2-D view: entry i touches (i's row *
++            # rows_per_request + s, i's token) for s in range(rows_per_request).
++            _apply_launch.launch(
++                (
++                    self.rows,
++                    self.token_ids,
++                    self.values,
++                    logits,
++                    num_entries,
++                    rows_per_request,
++                    logits.stride(0),
++                    logits.stride(1),
++                ),
++                {"BLOCK": 128, "num_warps": 4},
++                ((num_entries + 127) // 128,),
++            )
++            return None
++        rows_view = logits.unflatten(0, (-1, rows_per_request))
+         index = (self.rows, slice(None), self.token_ids)
+         # In the bias's own dtype, so the sum rounds once to the logits dtype.
+-        logits[index] = (logits[index] + self.values[:, None]).to(logits.dtype)
++        rows_view[index] = (rows_view[index] + self.values[:, None]).to(rows_view.dtype)
++        return None
+ 
+ 
+ class LogitBiasStore:
+@@ -127,6 +389,16 @@ class LogitBiasStore:
+             return None
+         num_entries = int(self.counts_host[slots].sum())
+         device = offsets.device
++        if num_entries == 0:
++            # An admitted request with an empty logit_bias: the stage runs, with
++            # no entries.
++            return LogitBiasRows(
++                rows=torch.empty(0, dtype=torch.int64, device=device),
++                token_ids=torch.empty(0, dtype=torch.int64, device=device),
++                values=torch.empty(0, dtype=torch.float32, device=device),
++            )
++        if _HAS_TRITON and device.type == "cuda":
++            return self._gather_cuda(offsets, counts, num_entries)
+         counts = counts.long()
+         rows = torch.repeat_interleave(counts, output_size=num_entries)
+         # Entry j of row r is the r-th run's j-th: its offset minus the entries
+@@ -140,6 +412,34 @@ class LogitBiasStore:
+             values=entries[1].view(torch.float32),
+         )
+ 
++    def _gather_cuda(
++        self, offsets: torch.Tensor, counts: torch.Tensor, num_entries: int
++    ) -> LogitBiasRows:
++        """The same gather as one kernel launch, one program per batch row."""
++        device = offsets.device
++        bs = offsets.numel()
++        if counts.dtype != torch.int32 or not counts.is_contiguous():
++            counts = counts.to(torch.int32).contiguous()
++        if offsets.dtype != torch.int32 or not offsets.is_contiguous():
++            offsets = offsets.to(torch.int32).contiguous()
++        rows = torch.empty(num_entries, dtype=torch.int64, device=device)
++        token_ids = torch.empty(num_entries, dtype=torch.int64, device=device)
++        values = torch.empty(num_entries, dtype=torch.float32, device=device)
++        _gather_launch.launch(
++            (
++                counts,
++                offsets,
++                self.buffer,
++                self.buffer.shape[1],
++                rows,
++                token_ids,
++                values,
++            ),
++            {"COUNT_BLOCK": 256, "ENTRY_BLOCK": 128, "num_warps": 4},
++            (bs,),
++        )
++        return LogitBiasRows(rows=rows, token_ids=token_ids, values=values)
++
+ 
+ def apply_logit_bias(
+     logits: torch.Tensor,

@@ -1,0 +1,449 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+..FFFFFFFFF                                                              [100%]
+=================================== FAILURES ===================================
+_________ test_reply_left_by_failed_call_is_not_returned_to_next_call __________
+
+    def test_reply_left_by_failed_call_is_not_returned_to_next_call():
+        """Rank 0 fails, the call raises at once, rank 1's reply stays queued."""
+        h = _Harness()
+        h.fail_rank0 = True
+        with pytest.raises(RuntimeError, match="rank 0 failed on attempt1"):
+            h.call("attempt1")
+    
+        h.fail_rank0 = False
+>       assert h.call("attempt2") == ["ok-0-attempt2", "ok-1-attempt2"]
+E       AssertionError: assert ['ok-0-attemp...k-1-attempt1'] == ['ok-0-attemp...k-1-attempt2']
+E         
+E         At index 1 diff: 'ok-1-attempt1' != 'ok-1-attempt2'
+E         Use -v to get more diff
+
+test_stale_rpc_replies.py:159: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    vllm.v1.executor.multiproc_executor:multiproc_executor.py:1241 WorkerProc hit an exception.
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on attempt1
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on attempt1
+________ test_reply_left_by_timed_out_call_is_not_returned_to_next_call ________
+
+    def test_reply_left_by_timed_out_call_is_not_returned_to_next_call():
+        """Rank 1 misses the deadline; its reply is already queued afterwards."""
+        h = _Harness()
+        assert h.call("warmup") == ["ok-0-warmup", "ok-1-warmup"]
+    
+        h.mqs[1].fail_next_timeout = True
+        with pytest.raises(TimeoutError, match="timed out"):
+            h.call("timed_out", timeout=1.0)
+    
+>       assert h.call("after_timeout") == ["ok-0-after_timeout", "ok-1-after_timeout"]
+E       AssertionError: assert ['ok-0-after_...-1-timed_out'] == ['ok-0-after_...fter_timeout']
+E         
+E         At index 1 diff: 'ok-1-timed_out' != 'ok-1-after_timeout'
+E         Use -v to get more diff
+
+test_stale_rpc_replies.py:173: AssertionError
+________ test_late_reply_arriving_after_next_call_was_sent_is_discarded ________
+
+    def test_late_reply_arriving_after_next_call_was_sent_is_discarded():
+        """The slow worker answers the timed-out call only after the engine has
+        already sent the next call. Emptying the queues before sending cannot
+        help here: the old reply is not there yet."""
+        h = _Harness()
+        h.delay_rank1 = True
+        with pytest.raises(TimeoutError, match="timed out"):
+            h.call("slow", timeout=0.05)
+    
+        fut = h.call("next", non_block=True)
+        assert fut.poll() is False  # rank 1 has answered nothing yet
+    
+        h.deliver_rank1()  # late reply to "slow"
+>       assert fut.poll() is False  # must not be mistaken for the reply to "next"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert True is False
+E        +  where True = poll()
+E        +    where poll = <FutureWrapper at 0x14c32d6636b0 state=finished returned list>.poll
+
+test_stale_rpc_replies.py:190: AssertionError
+_____________ test_several_abandoned_calls_in_a_row_then_recovery ______________
+
+    def test_several_abandoned_calls_in_a_row_then_recovery():
+        h = _Harness()
+        h.fail_rank0 = True
+        for i in range(3):
+            with pytest.raises(RuntimeError, match=f"rank 0 failed on bad{i}"):
+                h.call(f"bad{i}")
+        h.fail_rank0 = False
+>       assert h.call("good") == ["ok-0-good", "ok-1-good"]
+E       AssertionError: assert ['ok-0-good', 'ok-1-bad0'] == ['ok-0-good', 'ok-1-good']
+E         
+E         At index 1 diff: 'ok-1-bad0' != 'ok-1-good'
+E         Use -v to get more diff
+
+test_stale_rpc_replies.py:209: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    vllm.v1.executor.multiproc_executor:multiproc_executor.py:1241 WorkerProc hit an exception.
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on bad0
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on bad0
+
+ERROR    vllm.v1.executor.multiproc_executor:multiproc_executor.py:1241 WorkerProc hit an exception.
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on bad1
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on bad1
+
+ERROR    vllm.v1.executor.multiproc_executor:multiproc_executor.py:1241 WorkerProc hit an exception.
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on bad2
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on bad2
+___________ test_poll_does_not_block_or_complete_on_a_leftover_reply ___________
+
+    def test_poll_does_not_block_or_complete_on_a_leftover_reply():
+        """poll() sees rank 0's fresh reply and only a leftover reply on rank 1.
+        It must report "not ready" without blocking and without losing rank 0's
+        reply."""
+        h = _Harness()
+        h.fail_rank0 = True
+        with pytest.raises(RuntimeError, match="rank 0 failed on attempt1"):
+            h.call("attempt1")
+    
+        h.fail_rank0 = False
+        h.delay_rank1 = True
+        fut = h.call("retry", non_block=True)
+    
+>       assert fut.poll() is False
+E       assert True is False
+E        +  where True = poll()
+E        +    where poll = <FutureWrapper at 0x14c32d8ca000 state=finished returned list>.poll
+
+test_stale_rpc_replies.py:227: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    vllm.v1.executor.multiproc_executor:multiproc_executor.py:1241 WorkerProc hit an exception.
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on attempt1
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on attempt1
+____________ test_poll_with_fresh_failure_and_leftover_reply[False] ____________
+
+enable_fault_tolerance = False
+
+    @pytest.mark.parametrize("enable_fault_tolerance", [False, True])
+    def test_poll_with_fresh_failure_and_leftover_reply(enable_fault_tolerance: bool):
+        """Rank 0 answers the retry with a failure; rank 1 only has a leftover
+        reply. Without fault tolerance the failure is reported straight away.
+        With fault tolerance the engine waits for rank 1's real reply first."""
+        h = _Harness()
+        # Leave a leftover reply on rank 1 (fault tolerance off: fail fast).
+        h.fail_rank0 = True
+        with pytest.raises(RuntimeError, match="rank 0 failed on attempt1"):
+            h.call("attempt1")
+    
+        h.set_fault_tolerance(enable_fault_tolerance)
+        h.delay_rank1 = True
+        fut = h.call("retry2", non_block=True)
+    
+        if not enable_fault_tolerance:
+            assert fut.poll() is True
+            assert fut.done()
+            with pytest.raises(RuntimeError, match="rank 0 failed on retry2"):
+                fut.result()
+    
+            # Rank 1 now answers retry2 late; the third attempt must not see it.
+            h.deliver_rank1()
+            h.fail_rank0 = False
+            h.delay_rank1 = False
+            fut3 = h.call("attempt3", non_block=True)
+            assert fut3.poll() is True
+>           assert fut3.result() == ["ok-0-attempt3", "ok-1-attempt3"]
+E           AssertionError: assert ['ok-0-attemp...k-1-attempt1'] == ['ok-0-attemp...k-1-attempt3']
+E             
+E             At index 1 diff: 'ok-1-attempt1' != 'ok-1-attempt3'
+E             Use -v to get more diff
+
+test_stale_rpc_replies.py:265: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    vllm.v1.executor.multiproc_executor:multiproc_executor.py:1241 WorkerProc hit an exception.
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on attempt1
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on attempt1
+
+ERROR    vllm.v1.executor.multiproc_executor:multiproc_executor.py:1241 WorkerProc hit an exception.
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on retry2
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on retry2
+____________ test_poll_with_fresh_failure_and_leftover_reply[True] _____________
+
+enable_fault_tolerance = True
+
+    @pytest.mark.parametrize("enable_fault_tolerance", [False, True])
+    def test_poll_with_fresh_failure_and_leftover_reply(enable_fault_tolerance: bool):
+        """Rank 0 answers the retry with a failure; rank 1 only has a leftover
+        reply. Without fault tolerance the failure is reported straight away.
+        With fault tolerance the engine waits for rank 1's real reply first."""
+        h = _Harness()
+        # Leave a leftover reply on rank 1 (fault tolerance off: fail fast).
+        h.fail_rank0 = True
+        with pytest.raises(RuntimeError, match="rank 0 failed on attempt1"):
+            h.call("attempt1")
+    
+        h.set_fault_tolerance(enable_fault_tolerance)
+        h.delay_rank1 = True
+        fut = h.call("retry2", non_block=True)
+    
+        if not enable_fault_tolerance:
+            assert fut.poll() is True
+            assert fut.done()
+            with pytest.raises(RuntimeError, match="rank 0 failed on retry2"):
+                fut.result()
+    
+            # Rank 1 now answers retry2 late; the third attempt must not see it.
+            h.deliver_rank1()
+            h.fail_rank0 = False
+            h.delay_rank1 = False
+            fut3 = h.call("attempt3", non_block=True)
+            assert fut3.poll() is True
+            assert fut3.result() == ["ok-0-attempt3", "ok-1-attempt3"]
+            assert len(h.mqs[0]) == 0 and len(h.mqs[1]) == 0
+        else:
+>           assert fut.poll() is False
+E           assert True is False
+E            +  where True = poll()
+E            +    where poll = <FutureWrapper at 0x14c32d661c40 state=finished raised RuntimeError>.poll
+
+test_stale_rpc_replies.py:268: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    vllm.v1.executor.multiproc_executor:multiproc_executor.py:1241 WorkerProc hit an exception.
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on attempt1
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on attempt1
+
+ERROR    vllm.v1.executor.multiproc_executor:multiproc_executor.py:1241 WorkerProc hit an exception.
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on retry2
+Traceback (most recent call last):
+  File "/workspace/repo/vllm/v1/executor/multiproc_executor.py", line 1229, in _execute_worker_rpc
+    output = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/hidden_tests/test_stale_rpc_replies.py", line 96, in rpc_fn
+    raise RuntimeError(f"rank 0 failed on {tag}")
+RuntimeError: rank 0 failed on retry2
+____________ test_real_queue_late_reply_after_timeout_is_discarded _____________
+
+    def test_real_queue_late_reply_after_timeout_is_discarded():
+        """One worker, real queue, real clock: the worker answers 0.6 s after a
+        0.2 s deadline, while the next call is already outstanding."""
+        writer, reader = _real_queue_pair()
+        pending: deque[Any] = deque()
+    
+        wp: Any = WorkerProc.__new__(WorkerProc)
+        wp.rank = 0
+        wp.use_async_scheduling = False
+        wp.worker_response_mq = writer
+        wp.worker = SimpleNamespace(echo=lambda x: x)
+    
+        executor: Any = MultiprocExecutor.__new__(MultiprocExecutor)
+        executor.vllm_config = SimpleNamespace(
+            parallel_config=SimpleNamespace(enable_fault_tolerance=False)
+        )
+        executor.is_failed = False
+        executor.futures_queue = deque()
+        executor.rpc_broadcast_mq = SimpleNamespace(enqueue=pending.append)
+        executor.response_mqs = [reader]
+    
+        def slow_worker() -> None:
+            time.sleep(0.6)
+            wp._execute_worker_rpc(pending.popleft())  # late reply to "old"
+            time.sleep(0.2)
+            wp._execute_worker_rpc(pending.popleft())  # reply to "new"
+    
+        t = threading.Thread(target=slow_worker, daemon=True)
+        t.start()
+    
+        with pytest.raises(TimeoutError, match="timed out"):
+            executor.collective_rpc("echo", args=("old",), timeout=0.2)
+    
+>       assert executor.collective_rpc("echo", args=("new",), timeout=10.0) == ["new"]
+E       AssertionError: assert ['old'] == ['new']
+E         
+E         At index 0 diff: 'old' != 'new'
+E         Use -v to get more diff
+
+test_stale_rpc_replies.py:344: AssertionError
+____________ test_real_queue_poll_with_large_reply_still_in_transit ____________
+
+    def test_real_queue_poll_with_large_reply_still_in_transit():
+        """A reply larger than one shared-memory chunk travels in two parts: a
+        marker in shared memory, then the body on a side socket. If poll() runs
+        when only the marker has arrived it must return False without blocking,
+        and the reply must still be delivered whole by a later poll()."""
+        writer, reader = _real_queue_pair(max_chunk_bytes=1024)
+        pending: deque[Any] = deque()
+    
+        wp: Any = WorkerProc.__new__(WorkerProc)
+        wp.rank = 0
+        wp.use_async_scheduling = False
+        wp.worker_response_mq = writer
+        wp.worker = SimpleNamespace(echo=lambda x: x)
+    
+        executor: Any = MultiprocExecutor.__new__(MultiprocExecutor)
+        executor.vllm_config = SimpleNamespace(
+            parallel_config=SimpleNamespace(enable_fault_tolerance=False)
+        )
+        executor.is_failed = False
+        executor.futures_queue = deque()
+        executor.rpc_broadcast_mq = SimpleNamespace(enqueue=pending.append)
+        executor.response_mqs = [reader]
+    
+        payload = b"A" * 4096  # > max_chunk_bytes, so it takes the two-part path
+        fut = executor.collective_rpc("echo", args=(payload,), non_block=True)
+    
+        # Let the worker answer, but hold back the body on the side socket.
+        real_send = writer.local_socket.send_multipart
+        held: list[tuple[Any, dict[str, Any]]] = []
+        writer.local_socket.send_multipart = lambda *a, **kw: held.append((a, kw))
+        try:
+            wp._execute_worker_rpc(pending.popleft())
+        finally:
+            writer.local_socket.send_multipart = real_send
+        assert len(held) == 1
+    
+        # Only the marker has arrived.
+>       assert fut.poll() is False
+               ^^^^^^^^^^
+
+test_stale_rpc_replies.py:389: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/workspace/repo/vllm/v1/executor/multiproc_executor.py:130: in poll
+    future._wait_for_response()
+/workspace/repo/vllm/v1/executor/multiproc_executor.py:142: in _wait_for_response
+    response = self.aggregate(self.get_response())
+                              ^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/v1/executor/multiproc_executor.py:538: in get_response
+    status, result = mq.dequeue(timeout=dequeue_timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/distributed/device_communicators/shm_broadcast.py:1043: in dequeue
+    obj = MessageQueue.recv(self.local_socket, timeout)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/distributed/device_communicators/shm_broadcast.py:1054: in recv
+    if not socket.poll(timeout=timeout_ms):
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/venv/lib/python3.12/site-packages/zmq/sugar/socket.py:1106: in poll
+    evts = dict(p.poll(timeout))
+                ^^^^^^^^^^^^^^^
+/opt/venv/lib/python3.12/site-packages/zmq/sugar/poll.py:106: in poll
+    return zmq_poll(self.sockets, timeout=timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+zmq/backend/cython/_zmq.py:1680: in zmq.backend.cython._zmq.zmq_poll
+    _check_rc(rc)
+    ^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+>   PyErr_CheckSignals()
+    ^^^^^^^^^^^
+E   Failed: Timeout (>30.0s) from pytest-timeout.
+
+zmq/backend/cython/_zmq.py:179: Failed
+=========================== short test summary info ============================
+FAILED test_stale_rpc_replies.py::test_reply_left_by_failed_call_is_not_returned_to_next_call
+FAILED test_stale_rpc_replies.py::test_reply_left_by_timed_out_call_is_not_returned_to_next_call
+FAILED test_stale_rpc_replies.py::test_late_reply_arriving_after_next_call_was_sent_is_discarded
+FAILED test_stale_rpc_replies.py::test_several_abandoned_calls_in_a_row_then_recovery
+FAILED test_stale_rpc_replies.py::test_poll_does_not_block_or_complete_on_a_leftover_reply
+FAILED test_stale_rpc_replies.py::test_poll_with_fresh_failure_and_leftover_reply[False]
+FAILED test_stale_rpc_replies.py::test_poll_with_fresh_failure_and_leftover_reply[True]
+FAILED test_stale_rpc_replies.py::test_real_queue_late_reply_after_timeout_is_discarded
+FAILED test_stale_rpc_replies.py::test_real_queue_poll_with_large_reply_still_in_transit
+9 failed, 2 passed in 56.79s

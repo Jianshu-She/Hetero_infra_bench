@@ -9,11 +9,11 @@ and merged. Every task runs in its own container image and is scored by a check 
 The goal is a benchmark that covers heterogeneous hardware (accelerators from several vendors, not one).
 This demo settles the task format and the scoring flow first: its six tasks run on CPU or on one NVIDIA GPU.
 
-Status: demo. Six tasks, one agent tried on them, one attempt per task.
+Status: demo. Six tasks, one agent tried on them.
 
 ## Result at a glance
 
-Agent: [OpenCode](https://github.com/sst/opencode) v2.5.1 driving Qwen3.8-27B (served locally). One attempt per task.
+Agent: [OpenCode](https://github.com/sst/opencode) v2.5.1 driving Qwen3.8-27B (served locally). The table shows the first attempt on each task.
 
 | Layer | Task | Kind of work | Agent result | Wall time |
 |---|---|---|---|---|
@@ -24,7 +24,9 @@ Agent: [OpenCode](https://github.com/sst/opencode) v2.5.1 driving Qwen3.8-27B (s
 | Compiler | [vllm-sliced-qkv-fusion-fallback](tasks/compiler/vllm-sliced-qkv-fusion-fallback) | debug | **solved** (42 of 42 tests) | 90 min (time limit) |
 | Operator | [sglang-logit-bias-stage-speedup](tasks/operator/sglang-logit-bias-stage-speedup) | optimize | **solved** (correct, and 2.4x faster as required) | 90 min (time limit) |
 
-5 of 6 solved. Full numbers and all logs: [results/RESULTS.md](results/RESULTS.md).
+5 of 6 solved on the first attempt. We then gave every task three more fresh attempts (120-minute limit):
+16 of those 18 passed (communication task 2 of 3, compiler task 2 of 3, the other four 3 of 3).
+Full numbers and all logs: [results/RESULTS.md](results/RESULTS.md).
 
 For every task we also confirmed, inside its image, that the unchanged starting code scores 0 and the
 reference patch scores 1.

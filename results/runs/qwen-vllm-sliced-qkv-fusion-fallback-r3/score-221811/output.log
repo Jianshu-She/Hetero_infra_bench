@@ -1,0 +1,73 @@
+/tmp/w/vllm/tests/compile/backend.py:46: PytestCollectionWarning: cannot collect test class 'TestBackend' because it has a __init__ constructor (from: tests/compile/passes/test_hidden_sliced_qkv_partition.py)
+  class TestBackend:
+............................F.............                               [100%]
+=================================== FAILURES ===================================
+_______________ test_pass_keeps_results_for_slices[missing_end] ________________
+
+dim = -1, ranges = [(0, 4, 1), (4, 7, 1)]
+
+    @pytest.mark.parametrize(
+        "dim, ranges",
+        [
+            pytest.param(-1, [(0, 4, 1), (4, 8, 1)], id="two_halves"),
+            pytest.param(-1, [(0, 4, 1), (4, 6, 1), (6, 8, 1)], id="three_parts"),
+            pytest.param(-1, [(6, 8, 1), (0, 4, 1), (4, 6, 1)], id="three_parts_unordered"),
+            pytest.param(1, [(0, 4, 1), (4, 8, 1)], id="positive_dim"),
+            pytest.param(0, [(0, 1, 1), (1, 2, 1)], id="first_dim"),
+            pytest.param(-1, [(0, 3, 1), (4, 8, 1)], id="gap"),
+            pytest.param(-1, [(0, 5, 1), (4, 8, 1)], id="overlap"),
+            pytest.param(-1, [(1, 4, 1), (4, 8, 1)], id="missing_start"),
+            pytest.param(-1, [(0, 4, 1), (4, 7, 1)], id="missing_end"),
+            pytest.param(-1, [(0, 8, 1)], id="single_full_slice"),
+            pytest.param(-1, [(0, 8, 2)], id="step_two"),
+            pytest.param(-1, [(0, 8, 2), (1, 8, 2)], id="interleaved_step_two"),
+            pytest.param(-1, [(0, 4, 1), (0, 4, 1), (4, 8, 1)], id="duplicate_slice"),
+        ],
+    )
+    def test_pass_keeps_results_for_slices(dim, ranges):
+        shape = (2, 8)
+        graph = _slice_graph(shape, dim, ranges)
+>       _check_pass_keeps_results(graph, torch.randn(shape))
+
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:433: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/tmp/w/vllm/tests/compile/passes/test_hidden_sliced_qkv_partition.py:387: in _check_pass_keeps_results
+    after = _flatten(torch.fx.GraphModule(torch.nn.Module(), graph)(*inputs))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/w/venv/lib/python3.12/site-packages/torch/fx/graph_module.py:1000: in call_wrapped
+    return self._wrapped_call(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/w/venv/lib/python3.12/site-packages/torch/fx/graph_module.py:507: in __call__
+    raise e
+/tmp/w/venv/lib/python3.12/site-packages/torch/fx/graph_module.py:493: in __call__
+    return super(self.cls, obj).__call__(*args, **kwargs)  # type: ignore[misc]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/w/venv/lib/python3.12/site-packages/torch/nn/modules/module.py:1778: in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/w/venv/lib/python3.12/site-packages/torch/nn/modules/module.py:1789: in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<eval_with_key>.381:5: in forward
+    split_with_sizes_default = torch.ops.aten.split_with_sizes.default(x, [4, 3], -1);  x = None
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/w/venv/lib/python3.12/site-packages/torch/_ops.py:875: in __call__
+    return self._op(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/w/venv/lib/python3.12/site-packages/torch/utils/_device.py:122: in __torch_function__
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <OpOverload(op='aten.split_with_sizes', overload='default')>
+args = (tensor([[-0.8834, -0.4189, -0.8048,  0.5656,  0.6104,  0.4669,  1.9507, -1.0631],
+        [-0.0773,  0.1164, -0.5940, -1.2439, -0.1021, -1.0335, -0.3126,  0.2458]]), [4, 3], -1)
+kwargs = {}
+
+    def __call__(self, /, *args: _P.args, **kwargs: _P.kwargs) -> _T:
+>       return self._op(*args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: split_with_sizes expects split_sizes to sum exactly to 8 (input tensor's size at dimension -1), but got split_sizes=[4, 3]
+
+/tmp/w/venv/lib/python3.12/site-packages/torch/_ops.py:875: RuntimeError
+1 failed, 41 passed in 86.61s (0:01:26)

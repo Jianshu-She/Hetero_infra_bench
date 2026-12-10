@@ -1,0 +1,1 @@
+{"task":"vllm-rpc-stale-worker-replies","run":"qwen-vllm-rpc-stale-worker-replies-r1","exit_code":1,"reward":0,"summary":"1 failed, 10 passed in 21.71s"}

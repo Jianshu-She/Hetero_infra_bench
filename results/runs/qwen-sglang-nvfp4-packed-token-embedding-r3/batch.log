@@ -1,0 +1,17 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+158797 inodes (153207 blocks) to write
+
+
+created 89347 files
+created 19627 directories
+created 934 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+0
+1
+workspace ready: /home/user/infra-bench/.run/runs/qwen-sglang-nvfp4-packed-token-embedding-r3/workspace
+agent exit code: 0  events: 362
+patch: /home/user/infra-bench/.run/runs/qwen-sglang-nvfp4-packed-token-embedding-r3/patch.diff (186 lines)
+diff --git a/python/sglang/srt/layers/quantization/modelopt_quant.py b/python/sglang/srt/layers/quantization/modelopt_quant.py

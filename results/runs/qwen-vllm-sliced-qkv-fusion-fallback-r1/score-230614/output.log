@@ -1,0 +1,4 @@
+/tmp/w/vllm/tests/compile/backend.py:46: PytestCollectionWarning: cannot collect test class 'TestBackend' because it has a __init__ constructor (from: tests/compile/passes/test_hidden_sliced_qkv_partition.py)
+  class TestBackend:
+..........................................                               [100%]
+42 passed in 80.36s (0:01:20)

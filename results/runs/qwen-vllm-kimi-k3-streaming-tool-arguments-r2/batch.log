@@ -1,0 +1,17 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+154845 inodes (154283 blocks) to write
+
+
+created 88550 files
+created 17228 directories
+created 943 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+0
+1
+workspace ready: /home/user/infra-bench/.run/runs/qwen-vllm-kimi-k3-streaming-tool-arguments-r2/workspace
+agent exit code: 0  events: 475
+patch: /home/user/infra-bench/.run/runs/qwen-vllm-kimi-k3-streaming-tool-arguments-r2/patch.diff (375 lines)
+diff --git a/vllm/tool_parsers/kimi_k3_tool_parser.py b/vllm/tool_parsers/kimi_k3_tool_parser.py
