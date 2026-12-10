@@ -100,6 +100,64 @@ The same steps one by one:
 
 Images, containers and run folders go to `.run/` in this repository, or to `$RUN_ROOT` if you set it.
 
+## Images
+
+Each task image is also packed in the standard Docker image format, so it can be used with Docker or
+with Enroot. Such an image is a stack of layers (a layer is one compressed archive of files; a client
+downloads each layer once and reuses it for every image that contains it). We use three:
+
+| Layer | Content | Shared between tasks? | Download size |
+|---|---|---|---|
+| system | Debian, Python 3.12, git, ripgrep, C/C++ compiler | yes, the same file for all six tasks | 0.20 GB |
+| env | `/opt/venv`, the Python packages the task needs | only when two tasks have the same package list; today all six differ | 3.5 to 4.2 GB |
+| task | `/opt/task`, the repository at the base commit | no, one per task | 0.01 to 0.28 GB |
+
+| Task | Image built here (`.sqsh`) | system | env | task |
+|---|---|---|---|---|
+| vllm-kimi-k3-streaming-tool-arguments | 9.85 GB | 0.20 GB | 4.20 GB | 0.11 GB |
+| vllm-rpc-stale-worker-replies | 9.70 GB | 0.20 GB | 3.92 GB | 0.28 GB |
+| vllm-multi-lora-cpu-backend | 7.49 GB | 0.20 GB | 3.46 GB | 0.01 GB |
+| sglang-nvfp4-packed-token-embedding | 9.47 GB | 0.20 GB | 4.04 GB | 0.05 GB |
+| vllm-sliced-qkv-fusion-fallback | 9.54 GB | 0.20 GB | 3.89 GB | 0.09 GB |
+| sglang-logit-bias-stage-speedup | 10.61 GB | 0.20 GB | 4.09 GB | 0.13 GB |
+| all six | 56.7 GB | 24.5 GB in total (13 layers: 1 system, 6 env, 6 task) | | |
+
+Most of the saving comes from compression. Sharing saves about 1 GB, because the env layer is nearly all
+of each image and every task pins a different version of its project, so no two env layers are equal.
+
+**Status: not pushed yet.** The six images are packed and were checked from a local test registry: each
+one was imported back with Enroot, and in each the starting code scored 0 and the reference patch
+scored 1. Pushing them to `ghcr.io/jianshu-she/hetero-infra-bench/<task_id>:v1` needs a GitHub token
+that was not available; until that is done the pull commands below do not work, and you have to build
+the images yourself. After the first push, each package on ghcr.io must also be set to public on its
+GitHub settings page before others can pull it without logging in.
+
+Pull, once pushed:
+
+```bash
+# Docker: a shell in the repository, with the Python environment first on PATH (add --gpus all for GPU tasks)
+docker run --rm -it ghcr.io/jianshu-she/hetero-infra-bench/sglang-nvfp4-packed-token-embedding:v1
+
+# Enroot: put the image where the harness looks for it, then skip the "Build the image" step
+enroot import -o .run/images/sglang-nvfp4-packed-token-embedding.sqsh \
+  "docker://ghcr.io#jianshu-she/hetero-infra-bench/sglang-nvfp4-packed-token-embedding:v1"
+```
+
+Rebuild and publish (needs [crane](https://github.com/google/go-containerregistry), a tool that
+uploads image layers without Docker):
+
+```bash
+crane registry serve --address 127.0.0.1:5077 --disk .run/registry &      # a local test registry
+bash harness/build_image.sh <task_dir>                                    # once per task
+bash harness/pack_image.sh  <task_dir> 127.0.0.1:5077/hetero-infra-bench  # once per task
+GHCR_TOKEN=<token with write:packages> bash harness/push_images.sh        # local registry -> ghcr.io
+```
+
+`pack_image.sh` makes the system layer from the first task it packs and reuses that file for all later
+ones, so pack a task whose image has the compiler first (any image built by the current
+`build_image.sh`; the script refuses otherwise). Compiled files (`*.so`) in the repository that are
+exact copies of files in `/opt/venv` are replaced by links to them, so they are stored once.
+
 ## Repository layout
 
 | Path | Content |

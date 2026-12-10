@@ -7,6 +7,7 @@
 #                    (the original history, which contains the fix, is not in the image)
 #   /opt/task/meta   REPO_NAME, PY_SUBDIR, NEEDS_GPU for the other harness scripts
 # Nothing from tests/ or solution/ goes into the image. Network is used at build time.
+# To publish the image as a layered Docker-format image, see pack_image.sh.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; source "$HERE/env.sh"
 TASK_DIR=$(realpath "$1"); TASK_ID=$(basename "$TASK_DIR"); source "$TASK_DIR/environment/image.env"
@@ -47,6 +48,8 @@ printf "REPO_NAME=%s\nPY_SUBDIR=%s\nNEEDS_GPU=%s\n" "$REPO_NAME" "$PY_SUBDIR" "$
 chmod -R a+rX /opt
 cd /tmp && CUDA_VISIBLE_DEVICES= PYTHONPATH="/opt/task/repo${PY_SUBDIR:+/$PY_SUBDIR}" /opt/venv/bin/python -c "
 import importlib,os; m=importlib.import_module(os.environ[\"REPO_NAME\"]); assert m.__file__.startswith(\"/opt/task/repo\"), m.__file__; print(\"image ok:\", m.__file__)"
+# the installers keep a download cache (several GB) and apt keeps its package lists; neither is needed again
+rm -rf /root/.cache /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 '
 rm -f "$RUN_ROOT/images/$TASK_ID.sqsh"
 enroot export -o "$RUN_ROOT/images/$TASK_ID.sqsh" "$BUILD"
