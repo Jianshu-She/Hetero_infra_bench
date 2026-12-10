@@ -1,10 +1,13 @@
-# infra-bench (demo)
+# Hetero Infra Bench (demo)
 
 Can an AI coding agent do real AI-infrastructure engineering?
 
 This repository is a **working demo** of a benchmark that tests this. It holds six tasks, one for each
 layer of an AI serving system. Every task was cut from a change that the vLLM or SGLang project reviewed
 and merged. Every task runs in its own container image and is scored by a check the agent cannot see.
+
+The goal is a benchmark that covers heterogeneous hardware (accelerators from several vendors, not one).
+This demo settles the task format and the scoring flow first: its six tasks run on CPU or on one NVIDIA GPU.
 
 Status: demo. Six tasks, one agent tried on them, one attempt per task.
 
@@ -109,6 +112,7 @@ Images, containers and run folders go to `.run/` in this repository, or to `$RUN
 
 ## Known limits of this demo
 
+- **One hardware family so far.** No task here targets a non-NVIDIA accelerator yet.
 - **Small.** Six tasks, one agent, one attempt each. The numbers show that the flow works; they do not
   rank any model.
 - **Too easy so far.** Five of six were solved, so these tasks do not yet separate strong agents from weak ones.
