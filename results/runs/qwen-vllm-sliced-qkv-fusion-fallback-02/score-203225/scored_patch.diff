@@ -1,0 +1,285 @@
+diff --git a/vllm/compilation/passes/utility/split_coalescing.py b/vllm/compilation/passes/utility/split_coalescing.py
+index f16623a..9cb7582 100644
+--- a/vllm/compilation/passes/utility/split_coalescing.py
++++ b/vllm/compilation/passes/utility/split_coalescing.py
+@@ -1,13 +1,21 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+-"""Coalesce duplicate ``split_with_sizes`` nodes that operate on the same
+-input tensor with the same split sizes.
++"""Coalesce ``split_with_sizes`` and adjacent ``slice`` operations that all
++read from the same tensor.
+ 
+-On certain hardware/dtype combinations (e.g. B200 + FP8) the Inductor
+-graph may contain multiple ``split_with_sizes`` calls on the same tensor
+-that CSE fails to merge. This pass detects and replaces the duplicates
+-so that downstream pattern-matching passes (e.g. QK-Norm+RoPE fusion)
+-see a single split node with all users attached.
++A tensor cut along one dimension into adjacent pieces can appear in the
++graph in two equivalent ways: one ``split_with_sizes`` node with indexed
++outputs, or one ``slice`` node per piece. Only the first form is recognized
++by the downstream pattern-matching passes (e.g. QK-Norm+RoPE fusion), so
++this pass normalizes the slice form into the split form whenever the slices
++exactly partition the dimension.
++
++The pass also replaces duplicate ``split_with_sizes`` calls on the same
++tensor with a single canonical node. On certain hardware/dtype combinations
++(e.g. B200 + FP8) the Inductor graph may contain multiple
++``split_with_sizes`` calls on the same tensor that CSE fails to merge, and
++downstream pattern-matching passes need to see a single split node with all
++users attached.
+ 
+ See Also:
+   - vLLM  #33295  (original issue)
+@@ -27,36 +35,201 @@ from ..vllm_inductor_pass import VllmInductorPass
+ 
+ logger = init_logger(__name__)
+ 
++_SPLIT_OP = torch.ops.aten.split_with_sizes.default
++_SLICE_OP = torch.ops.aten.slice.Tensor
++
++
++def _static_eq(a: object, b: object) -> bool:
++    """Return True iff the (possibly symbolic) values are known equal.
++
++    Anything that cannot be decided is treated as unequal, so the caller
++    falls back to leaving the graph unchanged.
++    """
++    if isinstance(a, int) and isinstance(b, int):
++        return a == b
++    try:
++        from torch.fx.experimental.symbolic_shapes import statically_known_true
++
++        return bool(statically_known_true(a == b))
++    except Exception:
++        return False
++
+ 
+ class SplitCoalescingPass(VllmInductorPass):
+     """Replace duplicate ``split_with_sizes`` nodes with a single canonical
+-    node when they share the same input tensor and split sizes."""
++    node when they share the same input tensor and split sizes, and rewrite
++    groups of adjacent slices of one tensor into a single
++    ``split_with_sizes`` node.
++
++    Both rewrites are value-preserving: a split and a step-1 slice with the
++    same interval produce the same values, and two splits of the same
++    tensor along the same dimension with the same sizes produce the same
++    parts.
++
++    The slice rewrite only fires when the slices' intervals exactly tile
++    the dimension (starting at 0, ending at the full size, adjacent, step
++    1, integer bounds), so arbitrary slice sets -- overlapping, partially
++    covering, repeated, stepped, or along other dimensions -- are left
++    untouched. Repeated intervals are mapped to the same split output.
++    """
+ 
+     @VllmInductorPass.time_and_log
+     def __call__(self, graph: fx.Graph) -> None:
++        slice_count = self._coalesce_slices(graph)
++        split_count = self._coalesce_duplicate_splits(graph)
++        logger.debug(
++            "Coalesced %d slices into split_with_sizes and %d duplicate "
++            "split_with_sizes nodes",
++            slice_count,
++            split_count,
++        )
++
++    # ------------------- slice -> split_with_sizes -------------------
++    def _coalesce_slices(self, graph: fx.Graph) -> int:
++        count = 0
++        for node in list(graph.nodes):
++            slices = [
++                user for user in list(node.users) if is_func(user, _SLICE_OP)
++            ]
++            if len(slices) < 2:
++                continue
++
++            input_val = node.meta.get("val")
++            shape = getattr(input_val, "shape", None)
++            if shape is None:
++                continue
++
++            # Group the slices by their (normalized) dimension.
++            groups: dict[int, list[fx.Node]] = {}
++            for sl in slices:
++                dim = self._norm_dim(sl.args[1] if len(sl.args) > 1 else 0, len(shape))
++                if dim is None:
++                    continue
++                groups.setdefault(dim, []).append(sl)
++
++            for dim, group in groups.items():
++                count += self._coalesce_slice_group(graph, node, dim, group)
++        return count
++
++    def _coalesce_slice_group(
++        self, graph: fx.Graph, base: fx.Node, dim: int, slices: list[fx.Node]
++    ) -> int:
++        full_size = base.meta["val"].shape[dim]
++        if not isinstance(full_size, int):
++            return 0
++
++        # Resolve each slice to a [start, end) interval on ``dim``. Any
++        # slice that cannot be resolved (non-integer bound, step other than
++        # 1) aborts the whole group, leaving the graph untouched.
++        intervals: list[tuple[int, int, fx.Node]] = []
++        for sl in slices:
++            args = sl.args
++            start = args[2] if len(args) > 2 else 0
++            end = args[3] if len(args) > 3 else full_size
++            step = args[4] if len(args) > 4 else 1
++            if not (isinstance(step, int) and not isinstance(step, bool)):
++                return 0
++            if step != 1:
++                return 0
++            if not (
++                isinstance(start, int)
++                and not isinstance(start, bool)
++                and isinstance(end, int)
++                and not isinstance(end, bool)
++            ):
++                return 0
++            if start < 0:
++                start += full_size
++            if end < 0:
++                end += full_size
++            intervals.append((start, end, sl))
++
++        intervals.sort(key=lambda t: (t[0], t[1]))
++
++        # Deduplicate repeated intervals; they share one split output.
++        parts: list[tuple[int, int]] = []
++        for start, end, _ in intervals:
++            if not parts or parts[-1] != (start, end):
++                parts.append((start, end))
++        if len(parts) < 2:
++            return 0
++        if parts[0][0] != 0 or parts[-1][1] != full_size:
++            return 0
++        if any(prev[1] != cur[0] for prev, cur in zip(parts, parts[1:])):
++            return 0
++
++        # Emit one split plus one getitem per unique part. Insert them
++        # before the earliest rewritten slice so the graph stays
++        # topologically ordered.
++        sizes = [end - start for start, end in parts]
++        rank = len(base.meta["val"].shape)
++        # Downstream patterns split the last dimension with dim=-1; emit
++        # the same form for the last dimension so they keep matching.
++        out_dim = -1 if dim == rank - 1 else dim
++        order = {id(n): i for i, n in enumerate(graph.nodes)}
++        anchor = min(slices, key=lambda sl: order[id(sl)])
++        with graph.inserting_before(anchor):
++            split_node = graph.call_function(_SPLIT_OP, (base, sizes, out_dim))
++            getitems = [
++                graph.call_function(operator.getitem, (split_node, i))
++                for i in range(len(parts))
++            ]
++        self._set_split_metas(base, split_node, getitems, sizes, out_dim)
++
++        part_index = {(s, e): i for i, (s, e) in enumerate(parts)}
++        for start, end, sl in intervals:
++            sl.replace_all_uses_with(getitems[part_index[(start, end)]])
++            graph.erase_node(sl)
++        return len(intervals)
++
++    @staticmethod
++    def _set_split_metas(
++        base: fx.Node,
++        split_node: fx.Node,
++        getitems: list[fx.Node],
++        sizes: list[int],
++        out_dim: int,
++    ) -> None:
++        base_val = base.meta.get("val")
++        if base_val is None:
++            return
++        try:
++            parts_val = tuple(base_val.split(sizes, dim=out_dim))
++        except Exception:
++            return
++        split_node.meta["val"] = parts_val
++        for gi, val in zip(getitems, parts_val):
++            gi.meta["val"] = val
++
++    # ------------------- duplicate split_with_sizes -------------------
++    def _coalesce_duplicate_splits(self, graph: fx.Graph) -> int:
+         count = 0
+ 
+         # Map from input tensor node -> list of split nodes seen so far.
+         split_nodes: dict[fx.Node, list[fx.Node]] = {}
+ 
+-        for node in graph.nodes:
+-            if not is_func(node, torch.ops.aten.split_with_sizes.default):
++        for node in list(graph.nodes):
++            if not is_func(node, _SPLIT_OP):
+                 continue
+             if not all(is_func(user, operator.getitem) for user in node.users):
+                 continue
+ 
+-            arg_node, split_sizes = node.args[:2]
++            arg_node = node.args[0]
++            split_sizes = node.args[1]
++            rank = self._input_rank(arg_node)
+ 
+             if arg_node not in split_nodes:
+                 split_nodes[arg_node] = [node]
+                 continue
+ 
+-            # Find existing node with same split_sizes
++            # Find an existing node with the same split sizes along the
++            # same dimension.
+             canonical = next(
+                 (
+                     n
+                     for n in split_nodes[arg_node]
+-                    if list(n.args[1]) == list(split_sizes)
++                    if self._dims_equal(self._split_dim(n), self._split_dim(node), rank)
++                    and self._sizes_equal(n.args[1], split_sizes)
+                 ),
+                 None,
+             )
+@@ -67,4 +240,42 @@ class SplitCoalescingPass(VllmInductorPass):
+             else:
+                 split_nodes[arg_node].append(node)
+ 
+-        logger.debug("Coalesced %d duplicate split_with_sizes nodes", count)
++        return count
++
++    # ------------------------------ helpers ------------------------------
++    @staticmethod
++    def _norm_dim(dim: object, rank: int) -> int | None:
++        if not (isinstance(dim, int) and not isinstance(dim, bool)):
++            return None
++        if not -rank <= dim < rank:
++            return None
++        return dim % rank
++
++    @staticmethod
++    def _input_rank(node: fx.Node) -> int | None:
++        val = node.meta.get("val")
++        shape = getattr(val, "shape", None)
++        return len(shape) if shape is not None else None
++
++    @staticmethod
++    def _split_dim(node: fx.Node) -> int | None:
++        if len(node.args) < 3:
++            return 0
++        dim = node.args[2]
++        return dim if isinstance(dim, int) and not isinstance(dim, bool) else None
++
++    def _dims_equal(
++        self, a: int | None, b: int | None, rank: int | None
++    ) -> bool:
++        if a is None or b is None:
++            return False
++        if rank is None:
++            return a == b
++        return a % rank == b % rank
++
++    @staticmethod
++    def _sizes_equal(a: object, b: object) -> bool:
++        a, b = list(a), list(b)
++        if len(a) != len(b):
++            return False
++        return all(_static_eq(x, y) for x, y in zip(a, b))
