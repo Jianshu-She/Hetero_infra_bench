@@ -78,3 +78,69 @@ Harness bug found by these runs: in communication-task r1 the agent committed it
 kept as `final_result_first_collection.json`). The script now compares against the first commit (the starting
 code). The run was collected and scored again; `final_result.json` and `score-232628/` hold that second score.
 No other run, in this batch or earlier, had made a commit.
+
+## 5. Longer time limit and second attempt (2026-12-10 / 2026-12-11)
+
+Two different questions were asked here, and they must not be mixed up.
+
+### 5a. More time for the three runs that were cut off
+
+Each of the three runs that hit the 90-minute limit was continued: the same OpenCode session (same session
+id, checked in the new events), the same container and the same working copy, with one extra message
+("You were interrupted by a time limit. Continue the task from where you stopped and finish it.") and up to
+120 more minutes. Script: `harness/continue_opencode.sh`. The state at 90 minutes is kept in `before_continue/`.
+
+| Layer | Run folder | Extra time used | How it ended | Extra steps / tool calls | Patch after vs. at 90 min | Hidden check after | Reward at 90 min -> after |
+|---|---|---|---|---|---|---|---|
+| Compiler | qwen-vllm-sliced-qkv-fusion-fallback-02 | 9 min | stopped by itself | 13 / 13 | identical, byte for byte | 42 passed | 1 -> 1 |
+| Operator | qwen-sglang-logit-bias-stage-speedup-02 | 8 min | stopped by itself | 8 / 8 | identical, byte for byte | correctness + timing PASS | 1 -> 1 |
+| Runtime | qwen-vllm-multi-lora-cpu-backend-01 | 23 min | stopped by itself | 48 / 49 | identical, byte for byte | all checks passed | 1 -> 1 |
+
+What this shows:
+
+- **More time changed nothing in the scored code.** All three agents used the extra time only to re-run their
+  own checks and write a final report, then stopped. None used more than 23 of the 120 minutes.
+- At the 90-minute cut-off the code was already finished. In two of the three runs (operator, runtime) the
+  model had already written its last message and OpenCode was only waiting for a test command the agent had
+  started in the background. The compiler agent was checking whether failures in the repository's own tests were already there before its change. So "cut off at time limit" in
+  section 2 did not hide unfinished work.
+- The compiler agent added tests of its own under the repository's `tests/` folder during the extra time. Those
+  are dropped when the patch is taken out (see `harness/collect_patch.sh`), which is why its patch did not change.
+- Operator speed: the same code measured 4.47x at 90 minutes (slowest shape 4.11x) and 4.04x in the new scoring
+  (slowest shape 3.76x); threshold 2.4x (2.1x). The code is identical, so the difference is measurement
+  noise from other jobs on the machine, not a change by the agent.
+
+Limits of the continuation:
+
+- Files the agent kept under `/tmp` inside its container (its own test scripts) were gone when the container was
+  started again, because `/tmp` there is in memory only. The runtime and operator agents noticed this and rebuilt
+  what they needed. The working copy and the session history were intact.
+- During the runtime continuation the host disk became full for about five minutes (20:39-20:43 UTC, caused by
+  other work on the machine). The agent saw "No space left on device", deleted a package cache inside its own
+  container, waited, and finished. Four lines of `agent_events_continue.jsonl` in that run are damaged
+  (not valid JSON) for the same reason. Its source change was not affected (identical patch).
+
+### 5b. Second attempt at the communication task
+
+The first attempt (`-01`) was not cut off: the agent stopped by itself after 74 minutes with a wrong fix. So this
+is not a "more time" test. It asks whether a fresh try, from the start, does better. Limit: 180 minutes.
+
+| Run folder | Valid? | Wall time | How it ended | Steps | Tool calls | Patch (files, +, -) | Hidden check | Reward |
+|---|---|---|---|---|---|---|---|---|
+| qwen-vllm-rpc-stale-worker-replies-01 (first attempt, from section 2) | yes | 74 min | stopped by itself | 155 | 173 | 2, +159, -63 | 2 failed, 9 passed | 0 |
+| qwen-vllm-rpc-stale-worker-replies-02 | **no** | 18 min of work, then idle to the 180 min limit | OpenCode stopped working when the host disk became full | 51 | 53 | 2, +99, -35 (unfinished) | 4 failed, 7 passed | 0 (not counted) |
+| qwen-vllm-rpc-stale-worker-replies-03 | yes | 60 min | stopped by itself | 134 | 158 | 2, +122, -52 | 1 failed, 10 passed | 0 |
+
+- Run `-02` is kept for the record but is not a result. The host disk filled up 18 minutes into the run
+  (the same event as in 5a); OpenCode logged "ENOSPC: no space left on device", produced no further step, and sat
+  idle until the time limit. Its half-written change was scored only to complete the record.
+- Run `-03` is the real second attempt, started after disk space was back. The agent again stopped by itself,
+  long before the limit, and again believed it was done. It passes one more hidden test than the first attempt
+  but still fails `test_reply_left_by_timed_out_call_is_not_returned_to_next_call` (the first attempt failed
+  this one too). Reward stays 0.
+
+### 5c. Conclusion
+
+The headline result is unchanged: 5 of 6 solved. The three "time limit" results were complete solutions already,
+and the communication task is failed twice in two valid attempts, both times with the agent stopping on its own.
+For this agent the time limit was not what decided any of the six outcomes.
