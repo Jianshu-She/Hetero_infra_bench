@@ -50,7 +50,7 @@ Earlier control run with a different agent (Claude, run folder `solve-01`, servi
 - The runtime task's check does not cover about 150 lines of the reference change, so reward 1 there is weaker evidence.
 - The operator task was scored while other jobs were using the machine; the speed threshold was calibrated on an idle one.
 
-## Repeat attempts: three fresh runs per task (OpenCode + Qwen3.8-27B, 120-minute limit)
+## 5. Repeat attempts: three fresh runs per task (OpenCode + Qwen3.8-27B, 120-minute limit)
 
 Each run starts from the task's starting code with no memory of earlier runs. The 18 runs ran at the same
 time, sharing four copies of the model server (one GPU each), so wall times are longer than for a run alone.
@@ -66,6 +66,8 @@ Run folders: `runs/qwen-<task_id>-r1` to `-r3`.
 | Operator | sglang-logit-bias-stage-speedup | 3 of 3 | 98 / 73 / 45 | correctness + timing PASS each time |
 
 Total: 16 of 18. Counting the first attempts in section 2 as well: 21 of 24.
+The communication task also has one more valid fresh attempt in section 6 (`-03`, failed), so over all five
+valid attempts it passed 2 of 5; the other five tasks passed 19 of 20.
 
 The two failures:
 - Communication task, r1: `test_reply_left_by_timed_out_call_is_not_returned_to_next_call` (also one of the two
@@ -79,7 +81,7 @@ kept as `final_result_first_collection.json`). The script now compares against t
 code). The run was collected and scored again; `final_result.json` and `score-232628/` hold that second score.
 No other run, in this batch or earlier, had made a commit.
 
-## 5. Longer time limit and second attempt (2026-12-10 / 2026-12-11)
+## 6. Longer time limit and second attempt (2026-12-10 / 2026-12-11)
 
 Two different questions were asked here, and they must not be mixed up.
 
