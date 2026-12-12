@@ -143,3 +143,8 @@ handles write failures could not be told to be incomplete.
   the tests replace `asyncio.sleep`.
 - GPU behaviour: not relevant, nothing here uses one.
 - Exact dependency versions of the base commit other than torch.
+- Found in a later audit (2026-12-12): when an old response ends *normally* after a new request has reused its
+  id, the reference patch still aborts the new request (through the existing background task). The hidden tests do
+  not cover that case, and requirement 4 of the instruction was narrowed to the client-left cases so that it does
+  not ask for more than the reference does. The three evaluation runs of 2026-12-12 saw the earlier wording
+  ("however its response ends"); the audit found their two failures fair under either wording.

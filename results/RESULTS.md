@@ -176,8 +176,12 @@ Things to know before reading these numbers:
   no change had been written. These are failures of the agent program, not attempts that were scored on a
   wrong fix.
 - All three attempts on vllm-late-interaction-cancel-cleanup fail the same single test
-  (`test_stalled_cleanup_does_not_block_the_handler_for_ever[abort]`). Whether that test is fair to other
-  correct solutions has not been re-examined yet.
+  (`test_stalled_cleanup_does_not_block_the_handler_for_ever[abort]`). An audit of the three patches found the
+  failures fair: the instruction says the cached queries must still be released when the abort does not answer,
+  and all three solutions wait for the abort for ever in that case, so the release never happens.
 - The two failed attempts on sglang-stream-disconnect-abort each fail one, different, guard test
-  (a new request reusing a finished request's id; a disconnect message under ASGI 2.3).
+  (a new request reusing a finished request's id; a disconnect message under ASGI 2.3). The audit found both
+  fair as well (one aborts the new owner of a reused id; the other stops listening for the disconnect message,
+  which worked on the starting code). It also found that one sentence of that task's instruction asked for
+  more than the reference solution does; the sentence was narrowed afterwards (see the task's VALIDATION.md).
 - The pre-run difficulty guesses were often wrong: the two serving tasks guessed "hard" were solved 3 of 3.

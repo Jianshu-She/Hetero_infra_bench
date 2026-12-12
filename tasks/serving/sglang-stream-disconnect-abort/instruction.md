@@ -58,7 +58,8 @@ Find out why and fix it.
    must not be sent to the client.
 3. **Only the request of the client that left is stopped.** Exactly one request
    id may appear in the aborts, the one of that client.
-4. **A finished request is never aborted**, however its response ends. Because
+4. **A finished request is never aborted** when its response ends because the
+   client left (a failed write or a reported disconnect). Because
    of prefix matching, a late abort for a finished `"job"` would stop a running
    `"job-1"`. And if a new request has taken over the id of a finished one,
    the old response going away must not touch the new request.
