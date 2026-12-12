@@ -1,0 +1,418 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+FFFFFFFFF........                                                        [100%]
+=================================== FAILURES ===================================
+_ test_second_request_copies_from_the_block_filled_in_an_earlier_step[context-parallel-8] _
+
+layout = (8, 128, 896, 896, 1024, 7500, ...)
+
+    @pytest.mark.parametrize("layout", LAYOUTS)
+    def test_second_request_copies_from_the_block_filled_in_an_earlier_step(layout):
+        """Two requests with a long shared prefix arrive in one step. An earlier
+        step left a filled block for the first P tokens. The second request's hit
+        is P tokens long; its copy must read the block from the earlier step, not
+        the first request's block (itself the target of a copy in this step)."""
+        P = layout[4]
+        steps, old_block = _warm_prefix(layout)
+        manager = steps.m
+        first, second = _two_siblings(layout)
+    
+        a1 = steps.new_request(first)
+        assert a1 and a1.num_hit_tokens == P
+        first_block = manager.get_blocks("first").blocks[FULL][0]
+        assert first_block.block_id != old_block.block_id
+    
+>       a2 = steps.new_request(second)  # rule A is checked inside
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_same_step_block_hits.py:291: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_same_step_block_hits.py:193: in new_request
+    self._drain_copies()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_same_step_block_hits.Steps object at 0x14a8ced1d4c0>
+
+    def _drain_copies(self) -> None:
+        copies, retained = self.m.take_kv_cache_block_copies()
+        for copy in copies:
+>           assert copy.src_block_id not in self.filled_this_step, (
+                f"rule A: a copy scheduled in this step reads block "
+                f"{copy.src_block_id}, which is only filled in this step "
+                f"(copies so far: {self.copies_this_step + [(copy.src_block_id, copy.dst_block_id)]})"
+            )
+E           AssertionError: rule A: a copy scheduled in this step reads block 2, which is only filled in this step (copies so far: [(1, 2), (3, 5), (2, 8)])
+E           assert 2 not in {2, 4, 5, 6, 8, 9, ...}
+E            +  where 2 = KVCacheBlockCopy(src_block_id=2, dst_block_id=8).src_block_id
+E            +  and   {2, 4, 5, 6, 8, 9, ...} = <test_same_step_block_hits.Steps object at 0x14a8ced1d4c0>.filled_this_step
+
+test_same_step_block_hits.py:163: AssertionError
+_ test_second_request_copies_from_the_block_filled_in_an_earlier_step[context-parallel-2] _
+
+layout = (2, 4, 16, 8, 16, 44, ...)
+
+    @pytest.mark.parametrize("layout", LAYOUTS)
+    def test_second_request_copies_from_the_block_filled_in_an_earlier_step(layout):
+        """Two requests with a long shared prefix arrive in one step. An earlier
+        step left a filled block for the first P tokens. The second request's hit
+        is P tokens long; its copy must read the block from the earlier step, not
+        the first request's block (itself the target of a copy in this step)."""
+        P = layout[4]
+        steps, old_block = _warm_prefix(layout)
+        manager = steps.m
+        first, second = _two_siblings(layout)
+    
+        a1 = steps.new_request(first)
+        assert a1 and a1.num_hit_tokens == P
+        first_block = manager.get_blocks("first").blocks[FULL][0]
+        assert first_block.block_id != old_block.block_id
+    
+>       a2 = steps.new_request(second)  # rule A is checked inside
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_same_step_block_hits.py:291: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_same_step_block_hits.py:193: in new_request
+    self._drain_copies()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_same_step_block_hits.Steps object at 0x14a8cee65550>
+
+    def _drain_copies(self) -> None:
+        copies, retained = self.m.take_kv_cache_block_copies()
+        for copy in copies:
+>           assert copy.src_block_id not in self.filled_this_step, (
+                f"rule A: a copy scheduled in this step reads block "
+                f"{copy.src_block_id}, which is only filled in this step "
+                f"(copies so far: {self.copies_this_step + [(copy.src_block_id, copy.dst_block_id)]})"
+            )
+E           AssertionError: rule A: a copy scheduled in this step reads block 2, which is only filled in this step (copies so far: [(1, 2), (2, 7)])
+E           assert 2 not in {2, 4, 5, 7, 8, 9}
+E            +  where 2 = KVCacheBlockCopy(src_block_id=2, dst_block_id=7).src_block_id
+E            +  and   {2, 4, 5, 7, 8, 9} = <test_same_step_block_hits.Steps object at 0x14a8cee65550>.filled_this_step
+
+test_same_step_block_hits.py:163: AssertionError
+_ test_second_request_copies_from_the_block_filled_in_an_earlier_step[context-parallel-4] _
+
+layout = (4, 16, 32, 32, 64, 200, ...)
+
+    @pytest.mark.parametrize("layout", LAYOUTS)
+    def test_second_request_copies_from_the_block_filled_in_an_earlier_step(layout):
+        """Two requests with a long shared prefix arrive in one step. An earlier
+        step left a filled block for the first P tokens. The second request's hit
+        is P tokens long; its copy must read the block from the earlier step, not
+        the first request's block (itself the target of a copy in this step)."""
+        P = layout[4]
+        steps, old_block = _warm_prefix(layout)
+        manager = steps.m
+        first, second = _two_siblings(layout)
+    
+        a1 = steps.new_request(first)
+        assert a1 and a1.num_hit_tokens == P
+        first_block = manager.get_blocks("first").blocks[FULL][0]
+        assert first_block.block_id != old_block.block_id
+    
+>       a2 = steps.new_request(second)  # rule A is checked inside
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_same_step_block_hits.py:291: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_same_step_block_hits.py:193: in new_request
+    self._drain_copies()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_same_step_block_hits.Steps object at 0x14a8cee673b0>
+
+    def _drain_copies(self) -> None:
+        copies, retained = self.m.take_kv_cache_block_copies()
+        for copy in copies:
+>           assert copy.src_block_id not in self.filled_this_step, (
+                f"rule A: a copy scheduled in this step reads block "
+                f"{copy.src_block_id}, which is only filled in this step "
+                f"(copies so far: {self.copies_this_step + [(copy.src_block_id, copy.dst_block_id)]})"
+            )
+E           AssertionError: rule A: a copy scheduled in this step reads block 2, which is only filled in this step (copies so far: [(1, 2), (2, 7)])
+E           assert 2 not in {2, 4, 5, 7, 8, 9}
+E            +  where 2 = KVCacheBlockCopy(src_block_id=2, dst_block_id=7).src_block_id
+E            +  and   {2, 4, 5, 7, 8, 9} = <test_same_step_block_hits.Steps object at 0x14a8cee673b0>.filled_this_step
+
+test_same_step_block_hits.py:163: AssertionError
+_ test_second_request_copies_from_the_block_filled_in_an_earlier_step[medium-blocks] _
+
+layout = (1, 4, 32, 8, 16, 44, ...)
+
+    @pytest.mark.parametrize("layout", LAYOUTS)
+    def test_second_request_copies_from_the_block_filled_in_an_earlier_step(layout):
+        """Two requests with a long shared prefix arrive in one step. An earlier
+        step left a filled block for the first P tokens. The second request's hit
+        is P tokens long; its copy must read the block from the earlier step, not
+        the first request's block (itself the target of a copy in this step)."""
+        P = layout[4]
+        steps, old_block = _warm_prefix(layout)
+        manager = steps.m
+        first, second = _two_siblings(layout)
+    
+        a1 = steps.new_request(first)
+        assert a1 and a1.num_hit_tokens == P
+        first_block = manager.get_blocks("first").blocks[FULL][0]
+        assert first_block.block_id != old_block.block_id
+    
+>       a2 = steps.new_request(second)  # rule A is checked inside
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_same_step_block_hits.py:291: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_same_step_block_hits.py:193: in new_request
+    self._drain_copies()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_same_step_block_hits.Steps object at 0x14a8cd6b0320>
+
+    def _drain_copies(self) -> None:
+        copies, retained = self.m.take_kv_cache_block_copies()
+        for copy in copies:
+>           assert copy.src_block_id not in self.filled_this_step, (
+                f"rule A: a copy scheduled in this step reads block "
+                f"{copy.src_block_id}, which is only filled in this step "
+                f"(copies so far: {self.copies_this_step + [(copy.src_block_id, copy.dst_block_id)]})"
+            )
+E           AssertionError: rule A: a copy scheduled in this step reads block 2, which is only filled in this step (copies so far: [(1, 2), (2, 7)])
+E           assert 2 not in {2, 4, 5, 7, 8, 9}
+E            +  where 2 = KVCacheBlockCopy(src_block_id=2, dst_block_id=7).src_block_id
+E            +  and   {2, 4, 5, 7, 8, 9} = <test_same_step_block_hits.Steps object at 0x14a8cd6b0320>.filled_this_step
+
+test_same_step_block_hits.py:163: AssertionError
+___ test_no_copy_from_a_block_first_filled_in_this_step[context-parallel-8] ____
+
+layout = (8, 128, 896, 896, 1024, 7500, ...)
+
+    @pytest.mark.parametrize("layout", LAYOUTS)
+    def test_no_copy_from_a_block_first_filled_in_this_step(layout):
+        """As above, but the old full-attention block was evicted (the Mamba state
+        for the first P tokens is still cached). The only full-attention block
+        that covers the second request's P-token hit is the first request's block,
+        which is empty until this step's forward pass. Nothing may be copied from
+        it in this step; one step later the hit must be usable."""
+        P = layout[4]
+        steps, old_block = _warm_prefix(layout)
+        manager = steps.m
+        manager.evict_blocks({old_block.block_id})
+        first, second = _two_siblings(layout)
+    
+        a1 = steps.new_request(first)
+        assert a1 and a1.num_hit_tokens == 0
+        first_block = manager.get_blocks("first").blocks[FULL][0]
+    
+>       a2 = steps.new_request(second)  # rule A is checked inside
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_same_step_block_hits.py:324: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_same_step_block_hits.py:193: in new_request
+    self._drain_copies()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_same_step_block_hits.Steps object at 0x14a8cd6b1430>
+
+    def _drain_copies(self) -> None:
+        copies, retained = self.m.take_kv_cache_block_copies()
+        for copy in copies:
+>           assert copy.src_block_id not in self.filled_this_step, (
+                f"rule A: a copy scheduled in this step reads block "
+                f"{copy.src_block_id}, which is only filled in this step "
+                f"(copies so far: {self.copies_this_step + [(copy.src_block_id, copy.dst_block_id)]})"
+            )
+E           AssertionError: rule A: a copy scheduled in this step reads block 2, which is only filled in this step (copies so far: [(2, 7)])
+E           assert 2 not in {2, 4, 5, 7, 8, 9, ...}
+E            +  where 2 = KVCacheBlockCopy(src_block_id=2, dst_block_id=7).src_block_id
+E            +  and   {2, 4, 5, 7, 8, 9, ...} = <test_same_step_block_hits.Steps object at 0x14a8cd6b1430>.filled_this_step
+
+test_same_step_block_hits.py:163: AssertionError
+___ test_no_copy_from_a_block_first_filled_in_this_step[context-parallel-2] ____
+
+layout = (2, 4, 16, 8, 16, 44, ...)
+
+    @pytest.mark.parametrize("layout", LAYOUTS)
+    def test_no_copy_from_a_block_first_filled_in_this_step(layout):
+        """As above, but the old full-attention block was evicted (the Mamba state
+        for the first P tokens is still cached). The only full-attention block
+        that covers the second request's P-token hit is the first request's block,
+        which is empty until this step's forward pass. Nothing may be copied from
+        it in this step; one step later the hit must be usable."""
+        P = layout[4]
+        steps, old_block = _warm_prefix(layout)
+        manager = steps.m
+        manager.evict_blocks({old_block.block_id})
+        first, second = _two_siblings(layout)
+    
+        a1 = steps.new_request(first)
+        assert a1 and a1.num_hit_tokens == 0
+        first_block = manager.get_blocks("first").blocks[FULL][0]
+    
+>       a2 = steps.new_request(second)  # rule A is checked inside
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_same_step_block_hits.py:324: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_same_step_block_hits.py:193: in new_request
+    self._drain_copies()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_same_step_block_hits.Steps object at 0x14a8cee670e0>
+
+    def _drain_copies(self) -> None:
+        copies, retained = self.m.take_kv_cache_block_copies()
+        for copy in copies:
+>           assert copy.src_block_id not in self.filled_this_step, (
+                f"rule A: a copy scheduled in this step reads block "
+                f"{copy.src_block_id}, which is only filled in this step "
+                f"(copies so far: {self.copies_this_step + [(copy.src_block_id, copy.dst_block_id)]})"
+            )
+E           AssertionError: rule A: a copy scheduled in this step reads block 2, which is only filled in this step (copies so far: [(2, 7)])
+E           assert 2 not in {2, 4, 5, 7, 8, 9}
+E            +  where 2 = KVCacheBlockCopy(src_block_id=2, dst_block_id=7).src_block_id
+E            +  and   {2, 4, 5, 7, 8, 9} = <test_same_step_block_hits.Steps object at 0x14a8cee670e0>.filled_this_step
+
+test_same_step_block_hits.py:163: AssertionError
+___ test_no_copy_from_a_block_first_filled_in_this_step[context-parallel-4] ____
+
+layout = (4, 16, 32, 32, 64, 200, ...)
+
+    @pytest.mark.parametrize("layout", LAYOUTS)
+    def test_no_copy_from_a_block_first_filled_in_this_step(layout):
+        """As above, but the old full-attention block was evicted (the Mamba state
+        for the first P tokens is still cached). The only full-attention block
+        that covers the second request's P-token hit is the first request's block,
+        which is empty until this step's forward pass. Nothing may be copied from
+        it in this step; one step later the hit must be usable."""
+        P = layout[4]
+        steps, old_block = _warm_prefix(layout)
+        manager = steps.m
+        manager.evict_blocks({old_block.block_id})
+        first, second = _two_siblings(layout)
+    
+        a1 = steps.new_request(first)
+        assert a1 and a1.num_hit_tokens == 0
+        first_block = manager.get_blocks("first").blocks[FULL][0]
+    
+>       a2 = steps.new_request(second)  # rule A is checked inside
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_same_step_block_hits.py:324: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_same_step_block_hits.py:193: in new_request
+    self._drain_copies()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_same_step_block_hits.Steps object at 0x14a8cee65700>
+
+    def _drain_copies(self) -> None:
+        copies, retained = self.m.take_kv_cache_block_copies()
+        for copy in copies:
+>           assert copy.src_block_id not in self.filled_this_step, (
+                f"rule A: a copy scheduled in this step reads block "
+                f"{copy.src_block_id}, which is only filled in this step "
+                f"(copies so far: {self.copies_this_step + [(copy.src_block_id, copy.dst_block_id)]})"
+            )
+E           AssertionError: rule A: a copy scheduled in this step reads block 2, which is only filled in this step (copies so far: [(2, 7)])
+E           assert 2 not in {2, 4, 5, 7, 8, 9}
+E            +  where 2 = KVCacheBlockCopy(src_block_id=2, dst_block_id=7).src_block_id
+E            +  and   {2, 4, 5, 7, 8, 9} = <test_same_step_block_hits.Steps object at 0x14a8cee65700>.filled_this_step
+
+test_same_step_block_hits.py:163: AssertionError
+______ test_no_copy_from_a_block_first_filled_in_this_step[medium-blocks] ______
+
+layout = (1, 4, 32, 8, 16, 44, ...)
+
+    @pytest.mark.parametrize("layout", LAYOUTS)
+    def test_no_copy_from_a_block_first_filled_in_this_step(layout):
+        """As above, but the old full-attention block was evicted (the Mamba state
+        for the first P tokens is still cached). The only full-attention block
+        that covers the second request's P-token hit is the first request's block,
+        which is empty until this step's forward pass. Nothing may be copied from
+        it in this step; one step later the hit must be usable."""
+        P = layout[4]
+        steps, old_block = _warm_prefix(layout)
+        manager = steps.m
+        manager.evict_blocks({old_block.block_id})
+        first, second = _two_siblings(layout)
+    
+        a1 = steps.new_request(first)
+        assert a1 and a1.num_hit_tokens == 0
+        first_block = manager.get_blocks("first").blocks[FULL][0]
+    
+>       a2 = steps.new_request(second)  # rule A is checked inside
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_same_step_block_hits.py:324: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_same_step_block_hits.py:193: in new_request
+    self._drain_copies()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_same_step_block_hits.Steps object at 0x14a8cd6b2f00>
+
+    def _drain_copies(self) -> None:
+        copies, retained = self.m.take_kv_cache_block_copies()
+        for copy in copies:
+>           assert copy.src_block_id not in self.filled_this_step, (
+                f"rule A: a copy scheduled in this step reads block "
+                f"{copy.src_block_id}, which is only filled in this step "
+                f"(copies so far: {self.copies_this_step + [(copy.src_block_id, copy.dst_block_id)]})"
+            )
+E           AssertionError: rule A: a copy scheduled in this step reads block 2, which is only filled in this step (copies so far: [(2, 7)])
+E           assert 2 not in {2, 4, 5, 7, 8, 9}
+E            +  where 2 = KVCacheBlockCopy(src_block_id=2, dst_block_id=7).src_block_id
+E            +  and   {2, 4, 5, 7, 8, 9} = <test_same_step_block_hits.Steps object at 0x14a8cd6b2f00>.filled_this_step
+
+test_same_step_block_hits.py:163: AssertionError
+____ test_duplicate_blocks_cached_in_this_step_do_not_hold_back_an_old_hit _____
+
+    def test_duplicate_blocks_cached_in_this_step_do_not_hold_back_an_old_hit():
+        """Blocks for a prefix were filled in step 1. In step 2 one request is
+        scheduled without a cache lookup and so computes the same prefix again in
+        new blocks. Another request in step 2 whose hit is on the step-1 blocks
+        reads only filled blocks and must be admitted in step 2."""
+        manager = make_manager(
+            hash_block_size=16,
+            full_block_size=16,
+            mamba_block_size=16,
+            num_blocks=32,
+            num_prefill_checkpoint_blocks=1,
+        )
+        steps = Steps(manager)
+        tokens = list(range(33))
+    
+        owner = make_request("owner", tokens, 16)
+        assert steps.new_request(owner)
+        steps.end_step()
+    
+        # No lookup: recomputes [0, 32) into new blocks with the same hashes.
+        duplicate = make_request("duplicate", tokens, 16)
+        assert steps.more_tokens(duplicate, len(tokens))
+    
+        late = make_request("late", tokens, 16)
+        admission = steps.new_request(late)
+        assert admission.num_hit_tokens == 32
+        hit_ids = {b.block_id for g in admission.hit_blocks for b in g if not b.is_null}
+        assert not (hit_ids & steps.filled_this_step), (
+            "the hit must be on blocks filled in step 1"
+        )
+>       assert admission, "a hit on blocks filled in an earlier step was held back"
+E       AssertionError: a hit on blocks filled in an earlier step was held back
+E       assert <test_same_step_block_hits.Admission object at 0x14a8cd6b2810>
+
+test_same_step_block_hits.py:374: AssertionError
+=========================== short test summary info ============================
+FAILED test_same_step_block_hits.py::test_second_request_copies_from_the_block_filled_in_an_earlier_step[context-parallel-8]
+FAILED test_same_step_block_hits.py::test_second_request_copies_from_the_block_filled_in_an_earlier_step[context-parallel-2]
+FAILED test_same_step_block_hits.py::test_second_request_copies_from_the_block_filled_in_an_earlier_step[context-parallel-4]
+FAILED test_same_step_block_hits.py::test_second_request_copies_from_the_block_filled_in_an_earlier_step[medium-blocks]
+FAILED test_same_step_block_hits.py::test_no_copy_from_a_block_first_filled_in_this_step[context-parallel-8]
+FAILED test_same_step_block_hits.py::test_no_copy_from_a_block_first_filled_in_this_step[context-parallel-2]
+FAILED test_same_step_block_hits.py::test_no_copy_from_a_block_first_filled_in_this_step[context-parallel-4]
+FAILED test_same_step_block_hits.py::test_no_copy_from_a_block_first_filled_in_this_step[medium-blocks]
+FAILED test_same_step_block_hits.py::test_duplicate_blocks_cached_in_this_step_do_not_hold_back_an_old_hit
+9 failed, 8 passed in 15.59s

@@ -1,0 +1,13 @@
+id = "vllm-parked-kv-load-reservation-cost"
+layer = "runtime"
+kind = "optimize"
+size = "single point"   # 1 source file, +31 / -6 lines
+source_repo = "https://github.com/vllm-project/vllm"
+source_change = "https://github.com/vllm-project/vllm/pull/65285"
+ai_assisted = "declared"   # the squash commit carries 'Co-authored-by: Claude Opus 5.5' and 'Co-authored-by: vllm-agent' (read in a local clone)
+review = "approved by njhill (maintainer), as recorded in docs/candidates/vllm_runtime.md; not re-checked here"
+base_commit = "ef70c6a23fc4875bf014345c264d06e03e174719"
+fix_commit = "14d3ec2b89385a80829b964dec8d387b0448d6f7"
+hardware_required = "cpu"
+check = "tests"   # decisions equal to the starting code + counted work (function calls, bytecode instructions); nothing is timed
+validated = "yes"

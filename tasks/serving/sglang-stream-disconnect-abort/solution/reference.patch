@@ -1,0 +1,117 @@
+diff --git a/python/sglang/srt/entrypoints/openai/serving_chat.py b/python/sglang/srt/entrypoints/openai/serving_chat.py
+index d94e259b49..0ee7ceb70b 100644
+--- a/python/sglang/srt/entrypoints/openai/serving_chat.py
++++ b/python/sglang/srt/entrypoints/openai/serving_chat.py
+@@ -156,6 +156,21 @@ _MEDIA_CONTENT_PART_TYPES = frozenset({"image_url", "video_url", "audio_url"})
+ _CHAT_TEMPLATE_CACHE_MAX_SIZE = 128
+ 
+ 
++class _ClosingStreamingResponse(StreamingResponse):
++    """Close the body iterator however streaming ends.
++
++    Starlette leaves the iterator suspended when a send fails, and on ASGI
++    spec >= 2.4 it also skips the background task, so nothing would abort the
++    request until the generator is garbage collected.
++    """
++
++    async def stream_response(self, send) -> None:
++        try:
++            await super().stream_response(send)
++        finally:
++            await self.body_iterator.aclose()
++
++
+ def _incomplete_tool_call_indices(parser) -> set[int]:
+     detector = getattr(parser, "detector", parser)
+     return getattr(detector, "incomplete_tool_call_indices", set())
+@@ -2509,11 +2524,14 @@ class OpenAIServingChat(OpenAIServingBase):
+             return self.create_error_response(str(e))
+ 
+         async def prepend_first_chunk():
+-            yield first_chunk
+-            async for chunk in generator:
+-                yield chunk
++            try:
++                yield first_chunk
++                async for chunk in generator:
++                    yield chunk
++            finally:
++                await generator.aclose()
+ 
+-        return StreamingResponse(
++        return _ClosingStreamingResponse(
+             prepend_first_chunk(),
+             media_type="text/event-stream",
+             background=self.tokenizer_manager.create_abort_task(adapted_request),
+@@ -2557,6 +2575,7 @@ class OpenAIServingChat(OpenAIServingBase):
+ 
+         stream_started = False
+         error_aborted = False
++        stream = self.tokenizer_manager.generate_request(adapted_request, raw_request)
+         try:
+             include_usage, continuous_usage_stats = should_include_usage(
+                 request.stream_options,
+@@ -2571,9 +2590,7 @@ class OpenAIServingChat(OpenAIServingBase):
+                 and raw_request.headers.get("x-sglext-ids-framed") == "1"
+             )
+ 
+-            async for content in self.tokenizer_manager.generate_request(
+-                adapted_request, raw_request
+-            ):
++            async for content in stream:
+                 index = content.get("index", 0)
+ 
+                 prompt_tokens[index] = self._reported_prompt_tokens(
+@@ -2882,6 +2899,10 @@ class OpenAIServingChat(OpenAIServingBase):
+                 raise
+             error = self.create_streaming_error_response(str(e))
+             yield f"data: {error}\n\n"
++        finally:
++            # Closing generate_request runs its cleanup, which aborts the
++            # request only while this request still owns its rid.
++            await stream.aclose()
+ 
+         yield "data: [DONE]\n\n"
+ 
+diff --git a/python/sglang/srt/managers/tokenizer_manager.py b/python/sglang/srt/managers/tokenizer_manager.py
+index ac489e32f3..1af634b484 100644
+--- a/python/sglang/srt/managers/tokenizer_manager.py
++++ b/python/sglang/srt/managers/tokenizer_manager.py
+@@ -2200,6 +2200,18 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+                 yield out
+                 break
+ 
++            if (
++                request is not None
++                and not obj.background
++                and await request.is_disconnected()
++            ):
++                # Abort the request for disconnected requests (running)
++                self.abort_request(obj.rid)
++                # Use exception to kill the whole call stack and asyncio task
++                raise ValueError(
++                    f"Request is disconnected from the client side (type 3). Abort request {obj.rid=}"
++                )
++
+             if is_stream:
+                 # Record response sent time right before we send response.
+                 if not state.time_stats.response_sent_to_client_time:
+@@ -2208,18 +2220,6 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+                         state.time_stats.get_response_sent_to_client_realtime()
+                     )
+                 yield out
+-            else:
+-                if (
+-                    request is not None
+-                    and not obj.background
+-                    and await request.is_disconnected()
+-                ):
+-                    # Abort the request for disconnected requests (non-streaming, running)
+-                    self.abort_request(obj.rid)
+-                    # Use exception to kill the whole call stack and asyncio task
+-                    raise ValueError(
+-                        f"Request is disconnected from the client side (type 3). Abort request {obj.rid=}"
+-                    )
+ 
+     async def _handle_batch_request(
+         self,

@@ -1,0 +1,15 @@
+id = "vllm-same-step-unmaterialized-block-hit"
+layer = "Runtime"
+# The changed code is the scheduler-side bookkeeping of KV cache blocks: which
+# cached block a newly admitted request may reuse or copy in a given engine step.
+kind = "Debug"
+size = "Multi-file"   # 4 source files, +111 / -35 lines
+source_repo = "https://github.com/vllm-project/vllm"
+source_change = "https://github.com/vllm-project/vllm/pull/69899"
+ai_assisted = "declared"   # the squash commit message carries 'Co-authored-by: Antigravity <noreply@google.com>'
+review = "approved by cjackal (project contributor), as listed in docs/candidates/vllm_runtime.md; not re-checked against the pull request page here"
+base_commit = "7d183981fead779192df8adab38af2e967500be4"
+fix_commit = "fa947c1c8b03e7d182e608f6bd21179052520fa3"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

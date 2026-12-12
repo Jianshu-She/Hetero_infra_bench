@@ -1,0 +1,13 @@
+id = "sglang-abort-before-generate-replay"
+layer = "inference serving"
+kind = "debug"
+size = "multi-file"   # 4 files in the reference: one new 39-line module, the router, the tokenizer manager, one message field
+source_repo = "https://github.com/sgl-project/sglang"
+source_change = "https://github.com/sgl-project/sglang/pull/47693"
+ai_assisted = "not declared. Checked on the squash commit only: single author (Dan Jiang), no Co-authored-by trailer and no text naming a model or coding agent. The pull request description was not read. Undeclared help cannot be excluded."
+review = "none on record; the author is an outside contributor and the change was merged by maintainer hnyls2002 (taken from the candidates file, not re-fetched)"
+base_commit = "1348f0c239ea7c03af9e96e4184f3dbbfbf044d5"
+fix_commit = "855a77cb3e41181f4a2c348c25ebe9a86e2d4bc2"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

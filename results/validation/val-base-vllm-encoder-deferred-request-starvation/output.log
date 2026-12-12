@@ -1,0 +1,498 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+FF.FFF.FFF.FF.FFF.......                                                 [100%]
+=================================== FAILURES ===================================
+_ test_waiting_request_is_scheduled_while_image_requests_keep_arriving[2-four-images] _
+
+big_images = [(10, 250), (260, 250), (510, 250), (760, 250)]
+arrivals_per_step = 2
+
+    @pytest.mark.parametrize(
+        "big_images",
+        [FOUR_IMAGES, ONE_IMAGE_AT_START, ONE_IMAGE_LATER, TWO_IMAGES],
+        ids=["four-images", "one-image-at-start", "one-image-later", "two-images"],
+    )
+    @pytest.mark.parametrize("arrivals_per_step", [2, 3, 5])
+    def test_waiting_request_is_scheduled_while_image_requests_keep_arriving(
+        big_images, arrivals_per_step
+    ):
+        """Chunked prefill off, steps overlap. Three one-image requests are in
+        flight when a request arrives whose images need most of the encoder cache.
+        One-image requests keep arriving at every step. The big request must be
+        scheduled, whole, within DEADLINE_STEPS steps."""
+        scheduler = create_scheduler(overlapping_steps=True)
+        traffic = Traffic(scheduler, overlapping=True, encoder_budget=1024)
+        for _ in range(3):
+            traffic.add_small()
+        first = traffic.step()
+        assert first.num_scheduled_tokens == {"small1": 300, "small2": 300, "small3": 300}
+    
+        big = traffic.add(_big(big_images))
+        step, output = _run_until_scheduled(
+            traffic, big, arrivals_per_step, DEADLINE_STEPS
+        )
+>       assert step is not None, (
+            f"'big' was not scheduled in {DEADLINE_STEPS} steps while later image "
+            "requests kept being scheduled"
+        )
+E       AssertionError: 'big' was not scheduled in 8 steps while later image requests kept being scheduled
+E       assert None is not None
+
+test_encoder_deferral.py:165: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:314 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:335 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+_ test_waiting_request_is_scheduled_while_image_requests_keep_arriving[2-one-image-at-start] _
+
+big_images = [(0, 800)], arrivals_per_step = 2
+
+    @pytest.mark.parametrize(
+        "big_images",
+        [FOUR_IMAGES, ONE_IMAGE_AT_START, ONE_IMAGE_LATER, TWO_IMAGES],
+        ids=["four-images", "one-image-at-start", "one-image-later", "two-images"],
+    )
+    @pytest.mark.parametrize("arrivals_per_step", [2, 3, 5])
+    def test_waiting_request_is_scheduled_while_image_requests_keep_arriving(
+        big_images, arrivals_per_step
+    ):
+        """Chunked prefill off, steps overlap. Three one-image requests are in
+        flight when a request arrives whose images need most of the encoder cache.
+        One-image requests keep arriving at every step. The big request must be
+        scheduled, whole, within DEADLINE_STEPS steps."""
+        scheduler = create_scheduler(overlapping_steps=True)
+        traffic = Traffic(scheduler, overlapping=True, encoder_budget=1024)
+        for _ in range(3):
+            traffic.add_small()
+        first = traffic.step()
+        assert first.num_scheduled_tokens == {"small1": 300, "small2": 300, "small3": 300}
+    
+        big = traffic.add(_big(big_images))
+        step, output = _run_until_scheduled(
+            traffic, big, arrivals_per_step, DEADLINE_STEPS
+        )
+>       assert step is not None, (
+            f"'big' was not scheduled in {DEADLINE_STEPS} steps while later image "
+            "requests kept being scheduled"
+        )
+E       AssertionError: 'big' was not scheduled in 8 steps while later image requests kept being scheduled
+E       assert None is not None
+
+test_encoder_deferral.py:165: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:314 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:335 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+_ test_waiting_request_is_scheduled_while_image_requests_keep_arriving[2-two-images] _
+
+big_images = [(20, 400), (500, 450)], arrivals_per_step = 2
+
+    @pytest.mark.parametrize(
+        "big_images",
+        [FOUR_IMAGES, ONE_IMAGE_AT_START, ONE_IMAGE_LATER, TWO_IMAGES],
+        ids=["four-images", "one-image-at-start", "one-image-later", "two-images"],
+    )
+    @pytest.mark.parametrize("arrivals_per_step", [2, 3, 5])
+    def test_waiting_request_is_scheduled_while_image_requests_keep_arriving(
+        big_images, arrivals_per_step
+    ):
+        """Chunked prefill off, steps overlap. Three one-image requests are in
+        flight when a request arrives whose images need most of the encoder cache.
+        One-image requests keep arriving at every step. The big request must be
+        scheduled, whole, within DEADLINE_STEPS steps."""
+        scheduler = create_scheduler(overlapping_steps=True)
+        traffic = Traffic(scheduler, overlapping=True, encoder_budget=1024)
+        for _ in range(3):
+            traffic.add_small()
+        first = traffic.step()
+        assert first.num_scheduled_tokens == {"small1": 300, "small2": 300, "small3": 300}
+    
+        big = traffic.add(_big(big_images))
+        step, output = _run_until_scheduled(
+            traffic, big, arrivals_per_step, DEADLINE_STEPS
+        )
+>       assert step is not None, (
+            f"'big' was not scheduled in {DEADLINE_STEPS} steps while later image "
+            "requests kept being scheduled"
+        )
+E       AssertionError: 'big' was not scheduled in 8 steps while later image requests kept being scheduled
+E       assert None is not None
+
+test_encoder_deferral.py:165: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:314 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:335 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+_ test_waiting_request_is_scheduled_while_image_requests_keep_arriving[3-four-images] _
+
+big_images = [(10, 250), (260, 250), (510, 250), (760, 250)]
+arrivals_per_step = 3
+
+    @pytest.mark.parametrize(
+        "big_images",
+        [FOUR_IMAGES, ONE_IMAGE_AT_START, ONE_IMAGE_LATER, TWO_IMAGES],
+        ids=["four-images", "one-image-at-start", "one-image-later", "two-images"],
+    )
+    @pytest.mark.parametrize("arrivals_per_step", [2, 3, 5])
+    def test_waiting_request_is_scheduled_while_image_requests_keep_arriving(
+        big_images, arrivals_per_step
+    ):
+        """Chunked prefill off, steps overlap. Three one-image requests are in
+        flight when a request arrives whose images need most of the encoder cache.
+        One-image requests keep arriving at every step. The big request must be
+        scheduled, whole, within DEADLINE_STEPS steps."""
+        scheduler = create_scheduler(overlapping_steps=True)
+        traffic = Traffic(scheduler, overlapping=True, encoder_budget=1024)
+        for _ in range(3):
+            traffic.add_small()
+        first = traffic.step()
+        assert first.num_scheduled_tokens == {"small1": 300, "small2": 300, "small3": 300}
+    
+        big = traffic.add(_big(big_images))
+        step, output = _run_until_scheduled(
+            traffic, big, arrivals_per_step, DEADLINE_STEPS
+        )
+>       assert step is not None, (
+            f"'big' was not scheduled in {DEADLINE_STEPS} steps while later image "
+            "requests kept being scheduled"
+        )
+E       AssertionError: 'big' was not scheduled in 8 steps while later image requests kept being scheduled
+E       assert None is not None
+
+test_encoder_deferral.py:165: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:314 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:335 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+_ test_waiting_request_is_scheduled_while_image_requests_keep_arriving[3-one-image-at-start] _
+
+big_images = [(0, 800)], arrivals_per_step = 3
+
+    @pytest.mark.parametrize(
+        "big_images",
+        [FOUR_IMAGES, ONE_IMAGE_AT_START, ONE_IMAGE_LATER, TWO_IMAGES],
+        ids=["four-images", "one-image-at-start", "one-image-later", "two-images"],
+    )
+    @pytest.mark.parametrize("arrivals_per_step", [2, 3, 5])
+    def test_waiting_request_is_scheduled_while_image_requests_keep_arriving(
+        big_images, arrivals_per_step
+    ):
+        """Chunked prefill off, steps overlap. Three one-image requests are in
+        flight when a request arrives whose images need most of the encoder cache.
+        One-image requests keep arriving at every step. The big request must be
+        scheduled, whole, within DEADLINE_STEPS steps."""
+        scheduler = create_scheduler(overlapping_steps=True)
+        traffic = Traffic(scheduler, overlapping=True, encoder_budget=1024)
+        for _ in range(3):
+            traffic.add_small()
+        first = traffic.step()
+        assert first.num_scheduled_tokens == {"small1": 300, "small2": 300, "small3": 300}
+    
+        big = traffic.add(_big(big_images))
+        step, output = _run_until_scheduled(
+            traffic, big, arrivals_per_step, DEADLINE_STEPS
+        )
+>       assert step is not None, (
+            f"'big' was not scheduled in {DEADLINE_STEPS} steps while later image "
+            "requests kept being scheduled"
+        )
+E       AssertionError: 'big' was not scheduled in 8 steps while later image requests kept being scheduled
+E       assert None is not None
+
+test_encoder_deferral.py:165: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:314 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:335 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+_ test_waiting_request_is_scheduled_while_image_requests_keep_arriving[3-two-images] _
+
+big_images = [(20, 400), (500, 450)], arrivals_per_step = 3
+
+    @pytest.mark.parametrize(
+        "big_images",
+        [FOUR_IMAGES, ONE_IMAGE_AT_START, ONE_IMAGE_LATER, TWO_IMAGES],
+        ids=["four-images", "one-image-at-start", "one-image-later", "two-images"],
+    )
+    @pytest.mark.parametrize("arrivals_per_step", [2, 3, 5])
+    def test_waiting_request_is_scheduled_while_image_requests_keep_arriving(
+        big_images, arrivals_per_step
+    ):
+        """Chunked prefill off, steps overlap. Three one-image requests are in
+        flight when a request arrives whose images need most of the encoder cache.
+        One-image requests keep arriving at every step. The big request must be
+        scheduled, whole, within DEADLINE_STEPS steps."""
+        scheduler = create_scheduler(overlapping_steps=True)
+        traffic = Traffic(scheduler, overlapping=True, encoder_budget=1024)
+        for _ in range(3):
+            traffic.add_small()
+        first = traffic.step()
+        assert first.num_scheduled_tokens == {"small1": 300, "small2": 300, "small3": 300}
+    
+        big = traffic.add(_big(big_images))
+        step, output = _run_until_scheduled(
+            traffic, big, arrivals_per_step, DEADLINE_STEPS
+        )
+>       assert step is not None, (
+            f"'big' was not scheduled in {DEADLINE_STEPS} steps while later image "
+            "requests kept being scheduled"
+        )
+E       AssertionError: 'big' was not scheduled in 8 steps while later image requests kept being scheduled
+E       assert None is not None
+
+test_encoder_deferral.py:165: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:314 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:335 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+_ test_waiting_request_is_scheduled_while_image_requests_keep_arriving[5-four-images] _
+
+big_images = [(10, 250), (260, 250), (510, 250), (760, 250)]
+arrivals_per_step = 5
+
+    @pytest.mark.parametrize(
+        "big_images",
+        [FOUR_IMAGES, ONE_IMAGE_AT_START, ONE_IMAGE_LATER, TWO_IMAGES],
+        ids=["four-images", "one-image-at-start", "one-image-later", "two-images"],
+    )
+    @pytest.mark.parametrize("arrivals_per_step", [2, 3, 5])
+    def test_waiting_request_is_scheduled_while_image_requests_keep_arriving(
+        big_images, arrivals_per_step
+    ):
+        """Chunked prefill off, steps overlap. Three one-image requests are in
+        flight when a request arrives whose images need most of the encoder cache.
+        One-image requests keep arriving at every step. The big request must be
+        scheduled, whole, within DEADLINE_STEPS steps."""
+        scheduler = create_scheduler(overlapping_steps=True)
+        traffic = Traffic(scheduler, overlapping=True, encoder_budget=1024)
+        for _ in range(3):
+            traffic.add_small()
+        first = traffic.step()
+        assert first.num_scheduled_tokens == {"small1": 300, "small2": 300, "small3": 300}
+    
+        big = traffic.add(_big(big_images))
+        step, output = _run_until_scheduled(
+            traffic, big, arrivals_per_step, DEADLINE_STEPS
+        )
+>       assert step is not None, (
+            f"'big' was not scheduled in {DEADLINE_STEPS} steps while later image "
+            "requests kept being scheduled"
+        )
+E       AssertionError: 'big' was not scheduled in 8 steps while later image requests kept being scheduled
+E       assert None is not None
+
+test_encoder_deferral.py:165: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:314 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:335 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+_ test_waiting_request_is_scheduled_while_image_requests_keep_arriving[5-one-image-at-start] _
+
+big_images = [(0, 800)], arrivals_per_step = 5
+
+    @pytest.mark.parametrize(
+        "big_images",
+        [FOUR_IMAGES, ONE_IMAGE_AT_START, ONE_IMAGE_LATER, TWO_IMAGES],
+        ids=["four-images", "one-image-at-start", "one-image-later", "two-images"],
+    )
+    @pytest.mark.parametrize("arrivals_per_step", [2, 3, 5])
+    def test_waiting_request_is_scheduled_while_image_requests_keep_arriving(
+        big_images, arrivals_per_step
+    ):
+        """Chunked prefill off, steps overlap. Three one-image requests are in
+        flight when a request arrives whose images need most of the encoder cache.
+        One-image requests keep arriving at every step. The big request must be
+        scheduled, whole, within DEADLINE_STEPS steps."""
+        scheduler = create_scheduler(overlapping_steps=True)
+        traffic = Traffic(scheduler, overlapping=True, encoder_budget=1024)
+        for _ in range(3):
+            traffic.add_small()
+        first = traffic.step()
+        assert first.num_scheduled_tokens == {"small1": 300, "small2": 300, "small3": 300}
+    
+        big = traffic.add(_big(big_images))
+        step, output = _run_until_scheduled(
+            traffic, big, arrivals_per_step, DEADLINE_STEPS
+        )
+>       assert step is not None, (
+            f"'big' was not scheduled in {DEADLINE_STEPS} steps while later image "
+            "requests kept being scheduled"
+        )
+E       AssertionError: 'big' was not scheduled in 8 steps while later image requests kept being scheduled
+E       assert None is not None
+
+test_encoder_deferral.py:165: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:314 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:335 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+_ test_waiting_request_is_scheduled_while_image_requests_keep_arriving[5-two-images] _
+
+big_images = [(20, 400), (500, 450)], arrivals_per_step = 5
+
+    @pytest.mark.parametrize(
+        "big_images",
+        [FOUR_IMAGES, ONE_IMAGE_AT_START, ONE_IMAGE_LATER, TWO_IMAGES],
+        ids=["four-images", "one-image-at-start", "one-image-later", "two-images"],
+    )
+    @pytest.mark.parametrize("arrivals_per_step", [2, 3, 5])
+    def test_waiting_request_is_scheduled_while_image_requests_keep_arriving(
+        big_images, arrivals_per_step
+    ):
+        """Chunked prefill off, steps overlap. Three one-image requests are in
+        flight when a request arrives whose images need most of the encoder cache.
+        One-image requests keep arriving at every step. The big request must be
+        scheduled, whole, within DEADLINE_STEPS steps."""
+        scheduler = create_scheduler(overlapping_steps=True)
+        traffic = Traffic(scheduler, overlapping=True, encoder_budget=1024)
+        for _ in range(3):
+            traffic.add_small()
+        first = traffic.step()
+        assert first.num_scheduled_tokens == {"small1": 300, "small2": 300, "small3": 300}
+    
+        big = traffic.add(_big(big_images))
+        step, output = _run_until_scheduled(
+            traffic, big, arrivals_per_step, DEADLINE_STEPS
+        )
+>       assert step is not None, (
+            f"'big' was not scheduled in {DEADLINE_STEPS} steps while later image "
+            "requests kept being scheduled"
+        )
+E       AssertionError: 'big' was not scheduled in 8 steps while later image requests kept being scheduled
+E       assert None is not None
+
+test_encoder_deferral.py:165: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:314 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:335 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+__ test_waiting_request_is_scheduled_with_other_image_sizes[150-token-images] __
+
+small = {'num_tokens': 200, 'offset': 0, 'length': 150}
+
+    @pytest.mark.parametrize(
+        "small",
+        [
+            dict(num_tokens=200, offset=0, length=150),
+            dict(num_tokens=500, offset=40, length=420),
+            dict(num_tokens=120, offset=5, length=100),
+        ],
+        ids=["150-token-images", "420-token-images", "100-token-images"],
+    )
+    def test_waiting_request_is_scheduled_with_other_image_sizes(small):
+        """Same situation with other sizes for the requests that keep arriving."""
+        scheduler = create_scheduler(overlapping_steps=True)
+        traffic = Traffic(scheduler, overlapping=True, encoder_budget=1024)
+        for _ in range(2):
+            traffic.add_small(**small)
+        first = traffic.step()
+        assert set(first.num_scheduled_tokens) == {"small1", "small2"}
+    
+        big = traffic.add(_big([(30, 480), (520, 480)], num_tokens=1010))
+        step, output = _run_until_scheduled(traffic, big, 4, DEADLINE_STEPS, **small)
+>       assert step is not None, f"'big' was not scheduled in {DEADLINE_STEPS} steps"
+E       AssertionError: 'big' was not scheduled in 8 steps
+E       assert None is not None
+
+test_encoder_deferral.py:198: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:314 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:335 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+__ test_waiting_request_is_scheduled_with_other_image_sizes[100-token-images] __
+
+small = {'num_tokens': 120, 'offset': 5, 'length': 100}
+
+    @pytest.mark.parametrize(
+        "small",
+        [
+            dict(num_tokens=200, offset=0, length=150),
+            dict(num_tokens=500, offset=40, length=420),
+            dict(num_tokens=120, offset=5, length=100),
+        ],
+        ids=["150-token-images", "420-token-images", "100-token-images"],
+    )
+    def test_waiting_request_is_scheduled_with_other_image_sizes(small):
+        """Same situation with other sizes for the requests that keep arriving."""
+        scheduler = create_scheduler(overlapping_steps=True)
+        traffic = Traffic(scheduler, overlapping=True, encoder_budget=1024)
+        for _ in range(2):
+            traffic.add_small(**small)
+        first = traffic.step()
+        assert set(first.num_scheduled_tokens) == {"small1", "small2"}
+    
+        big = traffic.add(_big([(30, 480), (520, 480)], num_tokens=1010))
+        step, output = _run_until_scheduled(traffic, big, 4, DEADLINE_STEPS, **small)
+>       assert step is not None, f"'big' was not scheduled in {DEADLINE_STEPS} steps"
+E       AssertionError: 'big' was not scheduled in 8 steps
+E       assert None is not None
+
+test_encoder_deferral.py:198: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:314 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:335 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+_____ test_waiting_request_is_scheduled_with_configured_encoder_cache_size _____
+
+    def test_waiting_request_is_scheduled_with_configured_encoder_cache_size():
+        """Same situation with an encoder cache size set by the user (600 tokens).
+        The waiting request needs all of it (two images of 300)."""
+        scheduler = create_scheduler(overlapping_steps=True, encoder_cache_size=600)
+        traffic = Traffic(scheduler, overlapping=True, encoder_budget=1024)
+        traffic.add(create_request("busy", 400, [(0, 300, "busy")]))
+        assert traffic.step().num_scheduled_tokens == {"busy": 400}
+    
+        waiting = traffic.add(
+            create_request("waiting", 1000, [(10, 300, "w0"), (500, 300, "w1")])
+        )
+        step, output = _run_until_scheduled(
+            traffic, waiting, 2, DEADLINE_STEPS, num_tokens=300, offset=10, length=100
+        )
+>       assert step is not None, f"'waiting' was not scheduled in {DEADLINE_STEPS} steps"
+E       AssertionError: 'waiting' was not scheduled in 8 steps
+E       assert None is not None
+
+test_encoder_deferral.py:218: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:314 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:335 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+_________________ test_two_waiting_requests_are_both_scheduled _________________
+
+    def test_two_waiting_requests_are_both_scheduled():
+        """Two big requests wait one behind the other; both get their turn."""
+        scheduler = create_scheduler(overlapping_steps=True)
+        traffic = Traffic(scheduler, overlapping=True, encoder_budget=1024)
+        for _ in range(3):
+            traffic.add_small()
+        traffic.step()
+        big_a = traffic.add(create_request("big_a", 1000, [(10, 900, "a")]))
+        big_b = traffic.add(create_request("big_b", 1000, [(50, 850, "b")]))
+        seen = {}
+        for step in range(1, 2 * DEADLINE_STEPS + 1):
+            traffic.add_small()
+            traffic.add_small()
+            output = traffic.step()
+            for name in ("big_a", "big_b"):
+                if name in output.num_scheduled_tokens:
+                    assert output.num_scheduled_tokens[name] == 1000
+                    seen[name] = step
+            if len(seen) == 2:
+                break
+>       assert set(seen) == {"big_a", "big_b"}, f"scheduled: {seen}"
+E       AssertionError: scheduled: {}
+E       assert set() == {'big_a', 'big_b'}
+E         
+E         Extra items in the right set:
+E         'big_a'
+E         'big_b'
+E         Use -v to get more diff
+
+test_encoder_deferral.py:244: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:314 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:335 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+=========================== short test summary info ============================
+FAILED test_encoder_deferral.py::test_waiting_request_is_scheduled_while_image_requests_keep_arriving[2-four-images]
+FAILED test_encoder_deferral.py::test_waiting_request_is_scheduled_while_image_requests_keep_arriving[2-one-image-at-start]
+FAILED test_encoder_deferral.py::test_waiting_request_is_scheduled_while_image_requests_keep_arriving[2-two-images]
+FAILED test_encoder_deferral.py::test_waiting_request_is_scheduled_while_image_requests_keep_arriving[3-four-images]
+FAILED test_encoder_deferral.py::test_waiting_request_is_scheduled_while_image_requests_keep_arriving[3-one-image-at-start]
+FAILED test_encoder_deferral.py::test_waiting_request_is_scheduled_while_image_requests_keep_arriving[3-two-images]
+FAILED test_encoder_deferral.py::test_waiting_request_is_scheduled_while_image_requests_keep_arriving[5-four-images]
+FAILED test_encoder_deferral.py::test_waiting_request_is_scheduled_while_image_requests_keep_arriving[5-one-image-at-start]
+FAILED test_encoder_deferral.py::test_waiting_request_is_scheduled_while_image_requests_keep_arriving[5-two-images]
+FAILED test_encoder_deferral.py::test_waiting_request_is_scheduled_with_other_image_sizes[150-token-images]
+FAILED test_encoder_deferral.py::test_waiting_request_is_scheduled_with_other_image_sizes[100-token-images]
+FAILED test_encoder_deferral.py::test_waiting_request_is_scheduled_with_configured_encoder_cache_size
+FAILED test_encoder_deferral.py::test_two_waiting_requests_are_both_scheduled
+13 failed, 11 passed in 37.66s

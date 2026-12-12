@@ -1,0 +1,13 @@
+id = "vllm-queue-admission-limits"
+layer = "inference serving"
+kind = "implement"
+size = "multi-file"   # 15 source files, +225 / -34 lines
+source_repo = "https://github.com/vllm-project/vllm"
+source_change = "https://github.com/vllm-project/vllm/pull/49445"
+ai_assisted = "not declared"   # from the candidates list; commit message has only a human Signed-off-by line, no model co-author trailer
+review = "approved by chaunceyjiang; merged by the author (NickLucche, project member)"   # from the candidates list, not re-checked against the pull request page
+base_commit = "76ff0cdff2defded8d912d550299c902ff33cdca"
+fix_commit = "dafbef15a1c879c64ebb99427917e4ca8d5bca1e"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

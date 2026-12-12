@@ -1,0 +1,641 @@
+FFFFFFFFF......FFF...                                                    [100%]
+=================================== FAILURES ===================================
+_ TestEarlyAbortReachesTheRequest.test_abort_before_generate_is_sent_again_after_it _
+
+self = <test_router_early_abort.TestEarlyAbortReachesTheRequest testMethod=test_abort_before_generate_is_sent_again_after_it>
+
+    def test_abort_before_generate_is_sent_again_after_it(self):
+        self.early_abort("r-early")
+        self.dispatch_and_see("a", tokenized_generate("r-early"))
+        again = self.bench.recv_scheduler()
+>       self.assertEqual(
+            describe(again),
+            (ABORT, "r-early"),
+            "the scheduler dropped the first abort (it did not know the request "
+            "yet), so it must get an abort for the request after the request",
+        )
+E       AssertionError: None != ('AbortReq', 'r-early') : the scheduler dropped the first abort (it did not know the request yet), so it must get an abort for the request after the request
+
+test_router_early_abort.py:58: AssertionError
+________ TestEarlyAbortReachesTheRequest.test_early_abort_is_used_once _________
+
+self = <test_router_early_abort.TestEarlyAbortReachesTheRequest testMethod=test_early_abort_is_used_once>
+
+    def test_early_abort_is_used_once(self):
+        self.early_abort("r-once")
+        self.dispatch_and_see("a", tokenized_generate("r-once"))
+>       self.bench.expect_scheduler((ABORT, "r-once"), "abort must follow the request")
+
+test_router_early_abort.py:86: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+early_abort_helpers.py:402: in expect_scheduler
+    self.case.assertEqual(got, expected, what)
+E   AssertionError: None != ('AbortReq', 'r-once') : abort must follow the request
+____________ TestEarlyAbortReachesTheRequest.test_embedding_request ____________
+
+self = <test_router_early_abort.TestEarlyAbortReachesTheRequest testMethod=test_embedding_request>
+
+    def test_embedding_request(self):
+        self.early_abort("e-early")
+        self.dispatch_and_see("a", tokenized_embedding("e-early"))
+>       self.bench.expect_scheduler((ABORT, "e-early"), "abort must follow the request")
+
+test_router_early_abort.py:103: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+early_abort_helpers.py:402: in expect_scheduler
+    self.case.assertEqual(got, expected, what)
+E   AssertionError: None != ('AbortReq', 'e-early') : abort must follow the request
+_ TestEarlyAbortReachesTheRequest.test_many_early_aborts_each_reach_their_request _
+
+self = <test_router_early_abort.TestEarlyAbortReachesTheRequest testMethod=test_many_early_aborts_each_reach_their_request>
+
+    def test_many_early_aborts_each_reach_their_request(self):
+        rids = [f"m-{i}" for i in range(40)]
+        for rid in rids:
+            self.early_abort(rid)
+        expected = []
+        for rid in reversed(rids):
+            self.bench.dispatch("a", tokenized_generate(rid))
+            expected += [(GEN, rid), (ABORT, rid)]
+>       self.assertEqual(self.bench.scheduler_until_marker("a"), expected)
+E       AssertionError: Lists differ: [('To[32 chars]), ('TokenizedGenerateReqInput', 'm-38'), ('To[1462 chars]-0')] != [('To[32 chars]), ('AbortReq', 'm-39'), ('TokenizedGenerateRe[2332 chars]-0')]
+E       
+E       First differing element 1:
+E       ('TokenizedGenerateReqInput', 'm-38')
+E       ('AbortReq', 'm-39')
+E       
+E       Second list contains 40 additional elements.
+E       First extra element 40:
+E       ('TokenizedGenerateReqInput', 'm-19')
+E       
+E       Diff is 2785 characters long. Set self.maxDiff to None to see it.
+
+test_router_early_abort.py:131: AssertionError
+_______ TestEarlyAbortReachesTheRequest.test_members_of_a_generate_batch _______
+
+self = <test_router_early_abort.TestEarlyAbortReachesTheRequest testMethod=test_members_of_a_generate_batch>
+
+    def test_members_of_a_generate_batch(self):
+        self.early_abort("b-0")
+        self.early_abort("b-2")
+        self.bench.dispatch("a", generate_batch(["b-0", "b-1", "b-2"]))
+        seen = self.bench.scheduler_until_marker("a")
+        self.assertEqual(
+            seen[0], ("BatchTokenizedGenerateReqInput", ("b-0", "b-1", "b-2"))
+        )
+>       self.assertEqual(sorted(seen[1:]), [(ABORT, "b-0"), (ABORT, "b-2")])
+E       AssertionError: Lists differ: [] != [('AbortReq', 'b-0'), ('AbortReq', 'b-2')]
+E       
+E       Second list contains 2 additional elements.
+E       First extra element 0:
+E       ('AbortReq', 'b-0')
+E       
+E       - []
+E       + [('AbortReq', 'b-0'), ('AbortReq', 'b-2')]
+
+test_router_early_abort.py:113: AssertionError
+______ TestEarlyAbortReachesTheRequest.test_members_of_an_embedding_batch ______
+
+self = <test_router_early_abort.TestEarlyAbortReachesTheRequest testMethod=test_members_of_an_embedding_batch>
+
+    def test_members_of_an_embedding_batch(self):
+        self.early_abort("eb-1")
+        self.bench.dispatch("a", embedding_batch(["eb-0", "eb-1"]))
+>       self.assertEqual(
+            self.bench.scheduler_until_marker("a"),
+            [("BatchTokenizedEmbeddingReqInput", ("eb-0", "eb-1")), (ABORT, "eb-1")],
+        )
+E       AssertionError: Lists differ: [('BatchTokenizedEmbeddingReqInput', ('eb-0', 'eb-1'))] != [('BatchTokenizedEmbeddingReqInput', ('eb-0', 'eb-1')), ('AbortReq', 'eb-1')]
+E       
+E       Second list contains 1 additional elements.
+E       First extra element 1:
+E       ('AbortReq', 'eb-1')
+E       
+E       - [('BatchTokenizedEmbeddingReqInput', ('eb-0', 'eb-1'))]
+E       + [('BatchTokenizedEmbeddingReqInput', ('eb-0', 'eb-1')), ('AbortReq', 'eb-1')]
+E       ?                                                       ++++++++++++++++++++++
+
+test_router_early_abort.py:118: AssertionError
+____ TestEarlyAbortReachesTheRequest.test_only_the_named_request_is_aborted ____
+
+self = <test_router_early_abort.TestEarlyAbortReachesTheRequest testMethod=test_only_the_named_request_is_aborted>
+
+    def test_only_the_named_request_is_aborted(self):
+        self.early_abort("r-named")
+        self.bench.dispatch("a", tokenized_generate("r-other-1"))
+        self.bench.dispatch("a", tokenized_generate("r-named"))
+        self.bench.dispatch("a", tokenized_generate("r-other-2"))
+>       self.assertEqual(
+            self.bench.scheduler_until_marker("a"),
+            [(GEN, "r-other-1"), (GEN, "r-named"), (ABORT, "r-named"), (GEN, "r-other-2")],
+        )
+E       AssertionError: Lists differ: [('To[79 chars]), ('TokenizedGenerateReqInput', 'r-other-2')] != [('To[79 chars]), ('AbortReq', 'r-named'), ('TokenizedGenerat[20 chars]-2')]
+E       
+E       First differing element 2:
+E       ('TokenizedGenerateReqInput', 'r-other-2')
+E       ('AbortReq', 'r-named')
+E       
+E       Second list contains 1 additional elements.
+E       First extra element 3:
+E       ('TokenizedGenerateReqInput', 'r-other-2')
+E       
+E         [('TokenizedGenerateReqInput', 'r-other-1'),
+E          ('TokenizedGenerateReqInput', 'r-named'),
+E       +  ('AbortReq', 'r-named'),
+E          ('TokenizedGenerateReqInput', 'r-other-2')]
+
+test_router_early_abort.py:78: AssertionError
+_ TestEarlyAbortReachesTheRequest.test_same_worker_abort_before_its_own_generate _
+
+self = <test_router_early_abort.TestEarlyAbortReachesTheRequest testMethod=test_same_worker_abort_before_its_own_generate>
+
+    def test_same_worker_abort_before_its_own_generate(self):
+        # The abort and the request can also come from the same worker: the
+        # abort is handled while the request is still waiting to be accepted.
+        self.early_abort("r-same", worker="a")
+        self.dispatch_and_see("a", tokenized_generate("r-same"))
+>       self.bench.expect_scheduler((ABORT, "r-same"), "abort must follow the request")
+
+test_router_early_abort.py:71: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+early_abort_helpers.py:402: in expect_scheduler
+    self.case.assertEqual(got, expected, what)
+E   AssertionError: None != ('AbortReq', 'r-same') : abort must follow the request
+_ TestEarlyAbortReachesTheRequest.test_two_early_aborts_for_one_request_give_one_abort _
+
+self = <test_router_early_abort.TestEarlyAbortReachesTheRequest testMethod=test_two_early_aborts_for_one_request_give_one_abort>
+
+    def test_two_early_aborts_for_one_request_give_one_abort(self):
+        self.early_abort("r-twice", worker="b")
+        self.early_abort("r-twice", worker="a")
+        self.bench.dispatch("a", tokenized_generate("r-twice"))
+>       self.assertEqual(
+            self.bench.scheduler_until_marker("a"),
+            [(GEN, "r-twice"), (ABORT, "r-twice")],
+        )
+E       AssertionError: Lists differ: [('TokenizedGenerateReqInput', 'r-twice')] != [('TokenizedGenerateReqInput', 'r-twice'), ('AbortReq', 'r-twice')]
+E       
+E       Second list contains 1 additional elements.
+E       First extra element 1:
+E       ('AbortReq', 'r-twice')
+E       
+E       - [('TokenizedGenerateReqInput', 'r-twice')]
+E       + [('TokenizedGenerateReqInput', 'r-twice'), ('AbortReq', 'r-twice')]
+E       ?                                +++++++++++++++++++++++++
+
+test_router_early_abort.py:95: AssertionError
+_ TestSingleWorkerEarlyAbort.test_abort_before_the_request_is_accepted_finishes_it _
+
+fut = <async_generator_asend object at 0x14fb38770500>, timeout = 5
+
+    async def wait_for(fut, timeout):
+        """Wait for the single Future or coroutine to complete, with timeout.
+    
+        Coroutine will be wrapped in Task.
+    
+        Returns result of the Future or coroutine.  When a timeout occurs,
+        it cancels the task and raises TimeoutError.  To avoid the task
+        cancellation, wrap it in shield().
+    
+        If the wait is cancelled, the task is also cancelled.
+    
+        If the task suppresses the cancellation and returns a value instead,
+        that value is returned.
+    
+        This function is a coroutine.
+        """
+        # The special case for timeout <= 0 is for the following case:
+        #
+        # async def test_waitfor():
+        #     func_started = False
+        #
+        #     async def func():
+        #         nonlocal func_started
+        #         func_started = True
+        #
+        #     try:
+        #         await asyncio.wait_for(func(), 0)
+        #     except asyncio.TimeoutError:
+        #         assert not func_started
+        #     else:
+        #         assert False
+        #
+        # asyncio.run(test_waitfor())
+    
+    
+        if timeout is not None and timeout <= 0:
+            fut = ensure_future(fut)
+    
+            if fut.done():
+                return fut.result()
+    
+            await _cancel_and_wait(fut)
+            try:
+                return fut.result()
+            except exceptions.CancelledError as exc:
+                raise TimeoutError from exc
+    
+        async with timeouts.timeout(timeout):
+>           return await fut
+                   ^^^^^^^^^
+
+/usr/local/lib/python3.12/asyncio/tasks.py:520: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/workspace/repo/python/sglang/srt/managers/tokenizer_manager.py:1245: in generate_request
+    async for response in self._wait_one_response(
+/workspace/repo/python/sglang/srt/managers/tokenizer_manager.py:2948: in _stream_one_response
+    await state.event.wait()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <asyncio.locks.Event object at 0x14fb3874fa10 [unset]>
+
+    async def wait(self):
+        """Block until the internal flag is true.
+    
+        If the internal flag is true on entry, return True
+        immediately.  Otherwise, block until another coroutine calls
+        set() to set the flag to true, then return True.
+        """
+        if self._value:
+            return True
+    
+        fut = self._get_loop().create_future()
+        self._waiters.append(fut)
+        try:
+>           await fut
+E           asyncio.exceptions.CancelledError
+
+/usr/local/lib/python3.12/asyncio/locks.py:212: CancelledError
+
+The above exception was the direct cause of the following exception:
+
+self = <test_single_worker_early_abort.TestSingleWorkerEarlyAbort testMethod=test_abort_before_the_request_is_accepted_finishes_it>
+
+    def test_abort_before_the_request_is_accepted_finishes_it(self):
+        tm = self.tm
+        tm.abort_request("early-1")
+>       out = asyncio.run(_first_response(tm, "early-1"))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_single_worker_early_abort.py:74: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+uvloop/loop.pyx:1514: in uvloop.loop.Loop.run_until_complete
+    return future.result()
+test_single_worker_early_abort.py:44: in _first_response
+    return await asyncio.wait_for(tm.generate_request(obj).__anext__(), timeout=timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/tasks.py:519: in wait_for
+    async with timeouts.timeout(timeout):
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <Timeout [expired]>
+exc_type = <class 'asyncio.exceptions.CancelledError'>
+exc_val = CancelledError(), exc_tb = <traceback object at 0x14fb38770300>
+
+    async def __aexit__(
+        self,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
+    ) -> Optional[bool]:
+        assert self._state in (_State.ENTERED, _State.EXPIRING)
+    
+        if self._timeout_handler is not None:
+            self._timeout_handler.cancel()
+            self._timeout_handler = None
+    
+        if self._state is _State.EXPIRING:
+            self._state = _State.EXPIRED
+    
+            if self._task.uncancel() <= self._cancelling and exc_type is exceptions.CancelledError:
+                # Since there are no new cancel requests, we're
+                # handling this.
+>               raise TimeoutError from exc_val
+E               TimeoutError
+
+/usr/local/lib/python3.12/asyncio/timeouts.py:115: TimeoutError
+__ TestSingleWorkerEarlyAbort.test_early_abort_does_not_touch_other_requests ___
+
+fut = <async_generator_asend object at 0x14fa304b4940>, timeout = 5
+
+    async def wait_for(fut, timeout):
+        """Wait for the single Future or coroutine to complete, with timeout.
+    
+        Coroutine will be wrapped in Task.
+    
+        Returns result of the Future or coroutine.  When a timeout occurs,
+        it cancels the task and raises TimeoutError.  To avoid the task
+        cancellation, wrap it in shield().
+    
+        If the wait is cancelled, the task is also cancelled.
+    
+        If the task suppresses the cancellation and returns a value instead,
+        that value is returned.
+    
+        This function is a coroutine.
+        """
+        # The special case for timeout <= 0 is for the following case:
+        #
+        # async def test_waitfor():
+        #     func_started = False
+        #
+        #     async def func():
+        #         nonlocal func_started
+        #         func_started = True
+        #
+        #     try:
+        #         await asyncio.wait_for(func(), 0)
+        #     except asyncio.TimeoutError:
+        #         assert not func_started
+        #     else:
+        #         assert False
+        #
+        # asyncio.run(test_waitfor())
+    
+    
+        if timeout is not None and timeout <= 0:
+            fut = ensure_future(fut)
+    
+            if fut.done():
+                return fut.result()
+    
+            await _cancel_and_wait(fut)
+            try:
+                return fut.result()
+            except exceptions.CancelledError as exc:
+                raise TimeoutError from exc
+    
+        async with timeouts.timeout(timeout):
+>           return await fut
+                   ^^^^^^^^^
+
+/usr/local/lib/python3.12/asyncio/tasks.py:520: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/workspace/repo/python/sglang/srt/managers/tokenizer_manager.py:1245: in generate_request
+    async for response in self._wait_one_response(
+/workspace/repo/python/sglang/srt/managers/tokenizer_manager.py:2948: in _stream_one_response
+    await state.event.wait()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <asyncio.locks.Event object at 0x14fb387afb00 [unset]>
+
+    async def wait(self):
+        """Block until the internal flag is true.
+    
+        If the internal flag is true on entry, return True
+        immediately.  Otherwise, block until another coroutine calls
+        set() to set the flag to true, then return True.
+        """
+        if self._value:
+            return True
+    
+        fut = self._get_loop().create_future()
+        self._waiters.append(fut)
+        try:
+>           await fut
+E           asyncio.exceptions.CancelledError
+
+/usr/local/lib/python3.12/asyncio/locks.py:212: CancelledError
+
+The above exception was the direct cause of the following exception:
+
+self = <test_single_worker_early_abort.TestSingleWorkerEarlyAbort testMethod=test_early_abort_does_not_touch_other_requests>
+
+    def test_early_abort_does_not_touch_other_requests(self):
+        tm = self.tm
+    
+        async def drive():
+            tm.abort_request("early-3")
+            self.assertTrue(await _run_until_dispatched(tm, "bystander"))
+            out = await _first_response(tm, "early-3")
+            self.assertEqual(out["meta_info"]["finish_reason"]["type"], "abort")
+    
+>       asyncio.run(drive())
+
+test_single_worker_early_abort.py:103: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+uvloop/loop.pyx:1514: in uvloop.loop.Loop.run_until_complete
+    return future.result()
+test_single_worker_early_abort.py:100: in drive
+    out = await _first_response(tm, "early-3")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_single_worker_early_abort.py:44: in _first_response
+    return await asyncio.wait_for(tm.generate_request(obj).__anext__(), timeout=timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/tasks.py:519: in wait_for
+    async with timeouts.timeout(timeout):
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <Timeout [expired]>
+exc_type = <class 'asyncio.exceptions.CancelledError'>
+exc_val = CancelledError(), exc_tb = <traceback object at 0x14fa304b4300>
+
+    async def __aexit__(
+        self,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
+    ) -> Optional[bool]:
+        assert self._state in (_State.ENTERED, _State.EXPIRING)
+    
+        if self._timeout_handler is not None:
+            self._timeout_handler.cancel()
+            self._timeout_handler = None
+    
+        if self._state is _State.EXPIRING:
+            self._state = _State.EXPIRED
+    
+            if self._task.uncancel() <= self._cancelling and exc_type is exceptions.CancelledError:
+                # Since there are no new cancel requests, we're
+                # handling this.
+>               raise TimeoutError from exc_val
+E               TimeoutError
+
+/usr/local/lib/python3.12/asyncio/timeouts.py:115: TimeoutError
+___________ TestSingleWorkerEarlyAbort.test_early_abort_is_used_once ___________
+
+fut = <async_generator_asend object at 0x14fa304afd80>, timeout = 5
+
+    async def wait_for(fut, timeout):
+        """Wait for the single Future or coroutine to complete, with timeout.
+    
+        Coroutine will be wrapped in Task.
+    
+        Returns result of the Future or coroutine.  When a timeout occurs,
+        it cancels the task and raises TimeoutError.  To avoid the task
+        cancellation, wrap it in shield().
+    
+        If the wait is cancelled, the task is also cancelled.
+    
+        If the task suppresses the cancellation and returns a value instead,
+        that value is returned.
+    
+        This function is a coroutine.
+        """
+        # The special case for timeout <= 0 is for the following case:
+        #
+        # async def test_waitfor():
+        #     func_started = False
+        #
+        #     async def func():
+        #         nonlocal func_started
+        #         func_started = True
+        #
+        #     try:
+        #         await asyncio.wait_for(func(), 0)
+        #     except asyncio.TimeoutError:
+        #         assert not func_started
+        #     else:
+        #         assert False
+        #
+        # asyncio.run(test_waitfor())
+    
+    
+        if timeout is not None and timeout <= 0:
+            fut = ensure_future(fut)
+    
+            if fut.done():
+                return fut.result()
+    
+            await _cancel_and_wait(fut)
+            try:
+                return fut.result()
+            except exceptions.CancelledError as exc:
+                raise TimeoutError from exc
+    
+        async with timeouts.timeout(timeout):
+>           return await fut
+                   ^^^^^^^^^
+
+/usr/local/lib/python3.12/asyncio/tasks.py:520: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/workspace/repo/python/sglang/srt/managers/tokenizer_manager.py:1245: in generate_request
+    async for response in self._wait_one_response(
+/workspace/repo/python/sglang/srt/managers/tokenizer_manager.py:2948: in _stream_one_response
+    await state.event.wait()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <asyncio.locks.Event object at 0x14faac1afbc0 [unset]>
+
+    async def wait(self):
+        """Block until the internal flag is true.
+    
+        If the internal flag is true on entry, return True
+        immediately.  Otherwise, block until another coroutine calls
+        set() to set the flag to true, then return True.
+        """
+        if self._value:
+            return True
+    
+        fut = self._get_loop().create_future()
+        self._waiters.append(fut)
+        try:
+>           await fut
+E           asyncio.exceptions.CancelledError
+
+/usr/local/lib/python3.12/asyncio/locks.py:212: CancelledError
+
+The above exception was the direct cause of the following exception:
+
+self = <test_single_worker_early_abort.TestSingleWorkerEarlyAbort testMethod=test_early_abort_is_used_once>
+
+    def test_early_abort_is_used_once(self):
+        tm = self.tm
+    
+        async def drive():
+            tm.abort_request("early-2")
+            out = await _first_response(tm, "early-2")
+            self.assertEqual(out["meta_info"]["finish_reason"]["type"], "abort")
+            # The identifier is reused by a new request: it must run.
+            self.assertTrue(await _run_until_dispatched(tm, "early-2"))
+    
+>       asyncio.run(drive())
+
+test_single_worker_early_abort.py:92: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+uvloop/loop.pyx:1514: in uvloop.loop.Loop.run_until_complete
+    return future.result()
+test_single_worker_early_abort.py:87: in drive
+    out = await _first_response(tm, "early-2")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_single_worker_early_abort.py:44: in _first_response
+    return await asyncio.wait_for(tm.generate_request(obj).__anext__(), timeout=timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/tasks.py:519: in wait_for
+    async with timeouts.timeout(timeout):
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <Timeout [expired]>
+exc_type = <class 'asyncio.exceptions.CancelledError'>
+exc_val = CancelledError(), exc_tb = <traceback object at 0x14fa301ec280>
+
+    async def __aexit__(
+        self,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
+    ) -> Optional[bool]:
+        assert self._state in (_State.ENTERED, _State.EXPIRING)
+    
+        if self._timeout_handler is not None:
+            self._timeout_handler.cancel()
+            self._timeout_handler = None
+    
+        if self._state is _State.EXPIRING:
+            self._state = _State.EXPIRED
+    
+            if self._task.uncancel() <= self._cancelling and exc_type is exceptions.CancelledError:
+                # Since there are no new cancel requests, we're
+                # handling this.
+>               raise TimeoutError from exc_val
+E               TimeoutError
+
+/usr/local/lib/python3.12/asyncio/timeouts.py:115: TimeoutError
+=============================== warnings summary ===============================
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+../../workspace/repo/python/sglang/srt/layers/quantization/awq/awq.py:55
+  /workspace/repo/python/sglang/srt/layers/quantization/awq/awq.py:55: UserWarning: Only CUDA, HIP and XPU support AWQ currently.
+    warnings.warn(f"Only CUDA, HIP and XPU support AWQ currently.")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test_router_early_abort.py::TestEarlyAbortReachesTheRequest::test_abort_before_generate_is_sent_again_after_it
+FAILED test_router_early_abort.py::TestEarlyAbortReachesTheRequest::test_early_abort_is_used_once
+FAILED test_router_early_abort.py::TestEarlyAbortReachesTheRequest::test_embedding_request
+FAILED test_router_early_abort.py::TestEarlyAbortReachesTheRequest::test_many_early_aborts_each_reach_their_request
+FAILED test_router_early_abort.py::TestEarlyAbortReachesTheRequest::test_members_of_a_generate_batch
+FAILED test_router_early_abort.py::TestEarlyAbortReachesTheRequest::test_members_of_an_embedding_batch
+FAILED test_router_early_abort.py::TestEarlyAbortReachesTheRequest::test_only_the_named_request_is_aborted
+FAILED test_router_early_abort.py::TestEarlyAbortReachesTheRequest::test_same_worker_abort_before_its_own_generate
+FAILED test_router_early_abort.py::TestEarlyAbortReachesTheRequest::test_two_early_aborts_for_one_request_give_one_abort
+FAILED test_single_worker_early_abort.py::TestSingleWorkerEarlyAbort::test_abort_before_the_request_is_accepted_finishes_it
+FAILED test_single_worker_early_abort.py::TestSingleWorkerEarlyAbort::test_early_abort_does_not_touch_other_requests
+FAILED test_single_worker_early_abort.py::TestSingleWorkerEarlyAbort::test_early_abort_is_used_once
+12 failed, 9 passed, 3 warnings in 83.55s (0:01:23)
+sys:1: DeprecationWarning: builtin type swigvarlink has no __module__ attribute

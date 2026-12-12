@@ -1,0 +1,416 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+.......FFFFFFFFFFFF                                                      [100%]
+=================================== FAILURES ===================================
+___________ test_failure_stops_the_other_streams_before_abort[query] ___________
+
+failed_stage = 'query'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failed_stage", ["query", "doc"])
+    async def test_failure_stops_the_other_streams_before_abort(failed_stage):
+        """One request of a stage fails while the others are still pending."""
+        if failed_stage == "query":
+            n_queries, n_docs = 3, 3
+            plan = {
+                ("query", 0): _hang,
+                ("query", 1): _fail_when_started(3),
+                ("query", 2): _hang,
+            }
+        else:
+            n_queries, n_docs = 1, 3
+            plan = {
+                ("doc", 0): _hang,
+                ("doc", 1): _fail_when_started(3),
+                ("doc", 2): _hang,
+            }
+        engine = FakeEngine(plan)
+        serving, _ = _make(engine, n_queries, n_docs)
+        handler = asyncio.create_task(serving.flash_late_interaction())
+        try:
+            assert await _finish(handler, engine), "handler did not return"
+            with pytest.raises(GenerationError, match="scoring failed"):
+                handler.result()
+>           engine.assert_streams_closed_before_abort()
+
+test_late_interaction_cleanup.py:362: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_late_interaction_cleanup.FakeEngine object at 0x14e7cfccef00>
+
+    def assert_streams_closed_before_abort(self):
+        assert self.abort_calls, "abort was never called"
+        for _, still_open in self.abort_calls:
+>           assert not still_open, (
+                f"abort was called while result streams were still open: {still_open}"
+            )
+E           AssertionError: abort was called while result streams were still open: {'late-interaction-ba177007773652cf-query-0', 'late-interaction-ba177007773652cf-query-2'}
+E           assert not {'late-interaction-ba177007773652cf-query-0', 'late-interaction-ba177007773652cf-query-2'}
+
+test_late_interaction_cleanup.py:188: AssertionError
+____________ test_failure_stops_the_other_streams_before_abort[doc] ____________
+
+failed_stage = 'doc'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failed_stage", ["query", "doc"])
+    async def test_failure_stops_the_other_streams_before_abort(failed_stage):
+        """One request of a stage fails while the others are still pending."""
+        if failed_stage == "query":
+            n_queries, n_docs = 3, 3
+            plan = {
+                ("query", 0): _hang,
+                ("query", 1): _fail_when_started(3),
+                ("query", 2): _hang,
+            }
+        else:
+            n_queries, n_docs = 1, 3
+            plan = {
+                ("doc", 0): _hang,
+                ("doc", 1): _fail_when_started(3),
+                ("doc", 2): _hang,
+            }
+        engine = FakeEngine(plan)
+        serving, _ = _make(engine, n_queries, n_docs)
+        handler = asyncio.create_task(serving.flash_late_interaction())
+        try:
+            assert await _finish(handler, engine), "handler did not return"
+            with pytest.raises(GenerationError, match="scoring failed"):
+                handler.result()
+>           engine.assert_streams_closed_before_abort()
+
+test_late_interaction_cleanup.py:362: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_late_interaction_cleanup.FakeEngine object at 0x14e7cfccf860>
+
+    def assert_streams_closed_before_abort(self):
+        assert self.abort_calls, "abort was never called"
+        for _, still_open in self.abort_calls:
+>           assert not still_open, (
+                f"abort was called while result streams were still open: {still_open}"
+            )
+E           AssertionError: abort was called while result streams were still open: {'late-interaction-9a43202b240dd472-doc-2', 'late-interaction-9a43202b240dd472-doc-0'}
+E           assert not {'late-interaction-9a43202b240dd472-doc-0', 'late-interaction-9a43202b240dd472-doc-2'}
+
+test_late_interaction_cleanup.py:188: AssertionError
+_______ test_cancellation_stops_streams_then_aborts_and_releases[query] ________
+
+stage = 'query'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stage", ["query", "doc"])
+    async def test_cancellation_stops_streams_then_aborts_and_releases(stage):
+        """The client goes away while a stage is waiting for the engine."""
+        n_queries, n_docs = (3, 3) if stage == "query" else (1, 3)
+        engine = FakeEngine({(stage, i): _hang for i in range(3)})
+        serving, _ = _make(engine, n_queries, n_docs)
+        handler = asyncio.create_task(serving.flash_late_interaction())
+        try:
+            expected = 3 if stage == "query" else 1 + 3
+            assert await _until(lambda: len(engine.kinds) == expected)
+            assert await _until(lambda: len(engine.open_streams) == 3)
+            handler.cancel()
+            assert await _finish(handler, engine), "handler did not return"
+            assert handler.cancelled()
+>           engine.assert_streams_closed_before_abort()
+
+test_late_interaction_cleanup.py:383: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_late_interaction_cleanup.FakeEngine object at 0x14e7cff1c050>
+
+    def assert_streams_closed_before_abort(self):
+        assert self.abort_calls, "abort was never called"
+        for _, still_open in self.abort_calls:
+>           assert not still_open, (
+                f"abort was called while result streams were still open: {still_open}"
+            )
+E           AssertionError: abort was called while result streams were still open: {'late-interaction-bbcc48131d186120-query-1', 'late-interaction-bbcc48131d186120-query-2', 'late-interaction-bbcc48131d186120-query-0'}
+E           assert not {'late-interaction-bbcc48131d186120-query-0', 'late-interaction-bbcc48131d186120-query-1', 'late-interaction-bbcc48131d186120-query-2'}
+
+test_late_interaction_cleanup.py:188: AssertionError
+________ test_cancellation_stops_streams_then_aborts_and_releases[doc] _________
+
+stage = 'doc'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stage", ["query", "doc"])
+    async def test_cancellation_stops_streams_then_aborts_and_releases(stage):
+        """The client goes away while a stage is waiting for the engine."""
+        n_queries, n_docs = (3, 3) if stage == "query" else (1, 3)
+        engine = FakeEngine({(stage, i): _hang for i in range(3)})
+        serving, _ = _make(engine, n_queries, n_docs)
+        handler = asyncio.create_task(serving.flash_late_interaction())
+        try:
+            expected = 3 if stage == "query" else 1 + 3
+            assert await _until(lambda: len(engine.kinds) == expected)
+            assert await _until(lambda: len(engine.open_streams) == 3)
+            handler.cancel()
+            assert await _finish(handler, engine), "handler did not return"
+            assert handler.cancelled()
+>           engine.assert_streams_closed_before_abort()
+
+test_late_interaction_cleanup.py:383: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_late_interaction_cleanup.FakeEngine object at 0x14e7cff5c0e0>
+
+    def assert_streams_closed_before_abort(self):
+        assert self.abort_calls, "abort was never called"
+        for _, still_open in self.abort_calls:
+>           assert not still_open, (
+                f"abort was called while result streams were still open: {still_open}"
+            )
+E           AssertionError: abort was called while result streams were still open: {'late-interaction-90ec5b10135ae669-doc-0', 'late-interaction-90ec5b10135ae669-doc-2', 'late-interaction-90ec5b10135ae669-doc-1'}
+E           assert not {'late-interaction-90ec5b10135ae669-doc-0', 'late-interaction-90ec5b10135ae669-doc-1', 'late-interaction-90ec5b10135ae669-doc-2'}
+
+test_late_interaction_cleanup.py:188: AssertionError
+_________ test_repeated_cancellation_does_not_interrupt_cleanup[abort] _________
+
+blocked_call = 'abort'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("blocked_call", ["abort", "release"])
+    async def test_repeated_cancellation_does_not_interrupt_cleanup(blocked_call):
+        """Cancellation arrives again while cleanup is waiting for the engine."""
+        engine = FakeEngine({("doc", i): _hang for i in range(2)})
+        gate, entered = engine.gate(blocked_call)
+        serving, _ = _make(engine, 1, 2)
+        handler = asyncio.create_task(serving.flash_late_interaction())
+        try:
+            assert await _until(lambda: len(engine.open_streams) == 2)
+            handler.cancel()
+            await asyncio.wait_for(entered.wait(), PROMPT)
+            for _ in range(3):
+                handler.cancel()
+                await asyncio.sleep(0.01)
+>           assert not handler.done(), "handler returned before cleanup finished"
+E           AssertionError: handler returned before cleanup finished
+E           assert not True
+E            +  where True = <built-in method done of _asyncio.Task object at 0x14e7cff06ec0>()
+E            +    where <built-in method done of _asyncio.Task object at 0x14e7cff06ec0> = <Task cancelled name='Task-110' coro=<ServingScores.flash_late_interaction() done, defined at /workspace/repo/vllm/entrypoints/pooling/scoring/serving.py:194>>.done
+
+test_late_interaction_cleanup.py:404: AssertionError
+________ test_repeated_cancellation_does_not_interrupt_cleanup[release] ________
+
+blocked_call = 'release'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("blocked_call", ["abort", "release"])
+    async def test_repeated_cancellation_does_not_interrupt_cleanup(blocked_call):
+        """Cancellation arrives again while cleanup is waiting for the engine."""
+        engine = FakeEngine({("doc", i): _hang for i in range(2)})
+        gate, entered = engine.gate(blocked_call)
+        serving, _ = _make(engine, 1, 2)
+        handler = asyncio.create_task(serving.flash_late_interaction())
+        try:
+            assert await _until(lambda: len(engine.open_streams) == 2)
+            handler.cancel()
+            await asyncio.wait_for(entered.wait(), PROMPT)
+            for _ in range(3):
+                handler.cancel()
+                await asyncio.sleep(0.01)
+>           assert not handler.done(), "handler returned before cleanup finished"
+E           AssertionError: handler returned before cleanup finished
+E           assert not True
+E            +  where True = <built-in method done of _asyncio.Task object at 0x14e7cff05cc0>()
+E            +    where <built-in method done of _asyncio.Task object at 0x14e7cff05cc0> = <Task cancelled name='Task-119' coro=<ServingScores.flash_late_interaction() done, defined at /workspace/repo/vllm/entrypoints/pooling/scoring/serving.py:194>>.done
+
+test_late_interaction_cleanup.py:404: AssertionError
+________ test_cancellation_during_cleanup_after_a_request_error[abort] _________
+
+blocked_call = 'abort'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("blocked_call", ["abort", "release"])
+    async def test_cancellation_during_cleanup_after_a_request_error(blocked_call):
+        """A request fails, cleanup starts, then the client goes away."""
+        # Document 1 never finishes by itself, so only `abort` can stop it.
+        engine = FakeEngine({("doc", 0): _fail_when_started(2), ("doc", 1): _hang})
+        gate, entered = engine.gate(blocked_call)
+        serving, _ = _make(engine, 1, 2)
+        handler = asyncio.create_task(serving.flash_late_interaction())
+        try:
+            await asyncio.wait_for(entered.wait(), PROMPT)
+            handler.cancel()
+            await asyncio.sleep(0.01)
+>           assert not handler.done(), "handler returned before cleanup finished"
+E           AssertionError: handler returned before cleanup finished
+E           assert not True
+E            +  where True = <built-in method done of _asyncio.Task object at 0x14e7d017fc40>()
+E            +    where <built-in method done of _asyncio.Task object at 0x14e7d017fc40> = <Task cancelled name='Task-128' coro=<ServingScores.flash_late_interaction() done, defined at /workspace/repo/vllm/entrypoints/pooling/scoring/serving.py:194>>.done
+
+test_late_interaction_cleanup.py:426: AssertionError
+_______ test_cancellation_during_cleanup_after_a_request_error[release] ________
+
+blocked_call = 'release'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("blocked_call", ["abort", "release"])
+    async def test_cancellation_during_cleanup_after_a_request_error(blocked_call):
+        """A request fails, cleanup starts, then the client goes away."""
+        # Document 1 never finishes by itself, so only `abort` can stop it.
+        engine = FakeEngine({("doc", 0): _fail_when_started(2), ("doc", 1): _hang})
+        gate, entered = engine.gate(blocked_call)
+        serving, _ = _make(engine, 1, 2)
+        handler = asyncio.create_task(serving.flash_late_interaction())
+        try:
+            await asyncio.wait_for(entered.wait(), PROMPT)
+            handler.cancel()
+            await asyncio.sleep(0.01)
+>           assert not handler.done(), "handler returned before cleanup finished"
+E           AssertionError: handler returned before cleanup finished
+E           assert not True
+E            +  where True = <built-in method done of _asyncio.Task object at 0x14e7cff07280>()
+E            +    where <built-in method done of _asyncio.Task object at 0x14e7cff07280> = <Task cancelled name='Task-138' coro=<ServingScores.flash_late_interaction() done, defined at /workspace/repo/vllm/entrypoints/pooling/scoring/serving.py:194>>.done
+
+test_late_interaction_cleanup.py:426: AssertionError
+_______ test_stalled_cleanup_does_not_block_the_handler_for_ever[abort] ________
+
+stalled_call = 'abort'
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x14e7cff1e5a0>
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stalled_call", ["abort", "release"])
+    async def test_stalled_cleanup_does_not_block_the_handler_for_ever(
+        stalled_call, monkeypatch
+    ):
+        """The engine never answers the cleanup call: the wait has a time limit."""
+        monkeypatch.setattr(scoring_serving, TIMEOUT_NAME, 0.3, raising=False)
+        engine = FakeEngine({("doc", 0): _fail})
+        engine.gate(stalled_call)  # never opened before the handler returns
+        serving, _ = _make(engine, 1, 2)
+        handler = asyncio.create_task(serving.flash_late_interaction())
+        try:
+>           assert await _finish(handler, engine), (
+                "handler still waiting for cleanup long after the time limit"
+            )
+E           AssertionError: handler still waiting for cleanup long after the time limit
+E           assert False
+
+test_late_interaction_cleanup.py:448: AssertionError
+______ test_stalled_cleanup_does_not_block_the_handler_for_ever[release] _______
+
+stalled_call = 'release'
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x14e7cfc51ac0>
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stalled_call", ["abort", "release"])
+    async def test_stalled_cleanup_does_not_block_the_handler_for_ever(
+        stalled_call, monkeypatch
+    ):
+        """The engine never answers the cleanup call: the wait has a time limit."""
+        monkeypatch.setattr(scoring_serving, TIMEOUT_NAME, 0.3, raising=False)
+        engine = FakeEngine({("doc", 0): _fail})
+        engine.gate(stalled_call)  # never opened before the handler returns
+        serving, _ = _make(engine, 1, 2)
+        handler = asyncio.create_task(serving.flash_late_interaction())
+        try:
+>           assert await _finish(handler, engine), (
+                "handler still waiting for cleanup long after the time limit"
+            )
+E           AssertionError: handler still waiting for cleanup long after the time limit
+E           assert False
+
+test_late_interaction_cleanup.py:448: AssertionError
+__ test_stalled_cleanup_has_one_time_limit_under_repeated_cancellation[abort] __
+
+stalled_call = 'abort'
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x14e7cfcce690>
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stalled_call", ["abort", "release"])
+    async def test_stalled_cleanup_has_one_time_limit_under_repeated_cancellation(
+        stalled_call, monkeypatch
+    ):
+        """Cancellation every few milliseconds neither cuts the wait short nor
+        restarts the time limit."""
+        limit = 0.5
+        monkeypatch.setattr(scoring_serving, TIMEOUT_NAME, limit, raising=False)
+        engine = FakeEngine({("doc", 0): _fail})
+        _, entered = engine.gate(stalled_call)
+        serving, _ = _make(engine, 1, 2)
+        loop = asyncio.get_running_loop()
+        handler = asyncio.create_task(serving.flash_late_interaction())
+    
+        async def keep_cancelling():
+            while not handler.done():
+                handler.cancel()
+                await asyncio.sleep(0.01)
+    
+        canceller = None
+        try:
+            await asyncio.wait_for(entered.wait(), PROMPT)
+            start = loop.time()
+            canceller = asyncio.create_task(keep_cancelling())
+            assert await _finish(handler, engine), (
+                "handler still waiting for cleanup long after the time limit"
+            )
+            waited = loop.time() - start
+            assert handler.cancelled()
+>           assert waited >= 0.4 * limit, (
+                f"cancellation ended the wait for cleanup after {waited:.3f}s"
+            )
+E           AssertionError: cancellation ended the wait for cleanup after 0.000s
+E           assert 5.253218114376068e-05 >= (0.4 * 0.5)
+
+test_late_interaction_cleanup.py:492: AssertionError
+_ test_stalled_cleanup_has_one_time_limit_under_repeated_cancellation[release] _
+
+stalled_call = 'release'
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x14e7cff6b9e0>
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stalled_call", ["abort", "release"])
+    async def test_stalled_cleanup_has_one_time_limit_under_repeated_cancellation(
+        stalled_call, monkeypatch
+    ):
+        """Cancellation every few milliseconds neither cuts the wait short nor
+        restarts the time limit."""
+        limit = 0.5
+        monkeypatch.setattr(scoring_serving, TIMEOUT_NAME, limit, raising=False)
+        engine = FakeEngine({("doc", 0): _fail})
+        _, entered = engine.gate(stalled_call)
+        serving, _ = _make(engine, 1, 2)
+        loop = asyncio.get_running_loop()
+        handler = asyncio.create_task(serving.flash_late_interaction())
+    
+        async def keep_cancelling():
+            while not handler.done():
+                handler.cancel()
+                await asyncio.sleep(0.01)
+    
+        canceller = None
+        try:
+            await asyncio.wait_for(entered.wait(), PROMPT)
+            start = loop.time()
+            canceller = asyncio.create_task(keep_cancelling())
+            assert await _finish(handler, engine), (
+                "handler still waiting for cleanup long after the time limit"
+            )
+            waited = loop.time() - start
+            assert handler.cancelled()
+>           assert waited >= 0.4 * limit, (
+                f"cancellation ended the wait for cleanup after {waited:.3f}s"
+            )
+E           AssertionError: cancellation ended the wait for cleanup after 0.000s
+E           assert 4.864577203989029e-05 >= (0.4 * 0.5)
+
+test_late_interaction_cleanup.py:492: AssertionError
+=========================== short test summary info ============================
+FAILED test_late_interaction_cleanup.py::test_failure_stops_the_other_streams_before_abort[query]
+FAILED test_late_interaction_cleanup.py::test_failure_stops_the_other_streams_before_abort[doc]
+FAILED test_late_interaction_cleanup.py::test_cancellation_stops_streams_then_aborts_and_releases[query]
+FAILED test_late_interaction_cleanup.py::test_cancellation_stops_streams_then_aborts_and_releases[doc]
+FAILED test_late_interaction_cleanup.py::test_repeated_cancellation_does_not_interrupt_cleanup[abort]
+FAILED test_late_interaction_cleanup.py::test_repeated_cancellation_does_not_interrupt_cleanup[release]
+FAILED test_late_interaction_cleanup.py::test_cancellation_during_cleanup_after_a_request_error[abort]
+FAILED test_late_interaction_cleanup.py::test_cancellation_during_cleanup_after_a_request_error[release]
+FAILED test_late_interaction_cleanup.py::test_stalled_cleanup_does_not_block_the_handler_for_ever[abort]
+FAILED test_late_interaction_cleanup.py::test_stalled_cleanup_does_not_block_the_handler_for_ever[release]
+FAILED test_late_interaction_cleanup.py::test_stalled_cleanup_has_one_time_limit_under_repeated_cancellation[abort]
+FAILED test_late_interaction_cleanup.py::test_stalled_cleanup_has_one_time_limit_under_repeated_cancellation[release]
+12 failed, 7 passed in 37.28s

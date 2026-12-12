@@ -1,0 +1,1 @@
+{"task":"sglang-abort-before-generate-replay","run":"val-base-sglang-abort-before-generate-replay","exit_code":1,"reward":0,"summary":"sys:1: DeprecationWarning: builtin type swigvarlink has no __module__ attribute"}

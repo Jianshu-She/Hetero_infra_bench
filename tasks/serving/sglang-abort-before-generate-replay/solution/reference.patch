@@ -1,0 +1,187 @@
+diff --git a/python/sglang/srt/managers/io_struct.py b/python/sglang/srt/managers/io_struct.py
+index a8469b6de7..70b4eece72 100644
+--- a/python/sglang/srt/managers/io_struct.py
++++ b/python/sglang/srt/managers/io_struct.py
+@@ -2647,6 +2647,8 @@ class AbortReq(BaseReq, kw_only=True):
+     abort_message: Optional[str] = None
+     weight_versions: Optional[WeightVersionSpans] = None
+     prefill_weight_versions: Optional[WeightVersionSpans] = None
++    # The sending tokenizer worker does not hold this rid; read only by the router.
++    from_non_owner: bool = False
+ 
+     def __post_init__(self):
+         # FIXME: This is a hack to keep the same with the old code
+diff --git a/python/sglang/srt/managers/multi_tokenizer_mixin.py b/python/sglang/srt/managers/multi_tokenizer_mixin.py
+index f1e743d700..ddc9459d20 100644
+--- a/python/sglang/srt/managers/multi_tokenizer_mixin.py
++++ b/python/sglang/srt/managers/multi_tokenizer_mixin.py
+@@ -42,6 +42,7 @@ import zmq.asyncio
+ from sglang.srt.environ import envs
+ from sglang.srt.managers.disagg_service import start_disagg_service
+ from sglang.srt.managers.io_struct import (
++    AbortReq,
+     BaseBatchReq,
+     BaseReq,
+     BatchEmbeddingOutput,
+@@ -59,6 +60,7 @@ from sglang.srt.managers.io_struct import (
+     row_output_ids,
+     sock_recv,
+     sock_send,
++    tokenized_requests,
+     unwrap_from_pickle,
+     wrap_as_pickle,
+ )
+@@ -69,6 +71,7 @@ from sglang.srt.managers.load_snapshot import (
+     zmq_reader_owner,
+ )
+ from sglang.srt.managers.mm_utils import discard_shm_features
++from sglang.srt.managers.pending_abort_table import PendingAbortTable
+ from sglang.srt.observability.cpu_monitor import start_cpu_monitor_thread
+ from sglang.srt.observability.trace import process_tracing_init
+ from sglang.srt.runtime_context import get_observability, get_parallel
+@@ -462,6 +465,7 @@ class MultiTokenizerRouter:
+ 
+         # Worker IPC names for pause/continue broadcasting
+         self.all_worker_ipcs: set[str] = set()
++        self.pending_aborts = PendingAbortTable()
+         # Shared socket mapping (both coroutines run on self._loop, so safe)
+         self.socket_mapping = SocketMapping()
+ 
+@@ -525,6 +529,10 @@ class MultiTokenizerRouter:
+                     await async_sock_send(self.send_to_scheduler, recv_obj)
+                 continue
+ 
++            if isinstance(recv_obj, AbortReq) and recv_obj.from_non_owner:
++                # The scheduler drops an abort for a rid it has not received yet.
++                self.pending_aborts.record(recv_obj.rid)
++            replay_rids = self._take_pending_aborts(recv_obj)
+             forwarded = False
+ 
+             def mark_forwarded():
+@@ -539,6 +547,19 @@ class MultiTokenizerRouter:
+                 finally:
+                     if not forwarded:
+                         discard_shm_features(recv_obj)
++            for rid in replay_rids:
++                # Same socket as the generate, so the scheduler sees it after.
++                logger.debug(f"Replaying an abort that preceded its generate. {rid=}")
++                await async_sock_send(self.send_to_scheduler, AbortReq(rid=rid))
++
++    def _take_pending_aborts(self, recv_obj) -> List[str]:
++        if not self.pending_aborts:
++            return []
++        return [
++            req.rid
++            for req in tokenized_requests(recv_obj)
++            if self.pending_aborts.consume(req.rid)
++        ]
+ 
+     async def handle_loop(self):
+         """Backward path: detokenizer → route results to correct worker."""
+@@ -548,8 +569,13 @@ class MultiTokenizerRouter:
+ 
+     async def _distribute_result_to_workers(self, recv_obj):
+         if isinstance(recv_obj, BaseReq):
++            # Any output shows the scheduler held the rid: the abort took effect.
++            self.pending_aborts.discard(recv_obj.rid)
+             ipc_names = [recv_obj.http_worker_ipc]
+         elif isinstance(recv_obj, BaseBatchReq):
++            if self.pending_aborts:
++                for rid in recv_obj.rids or []:
++                    self.pending_aborts.discard(rid)
+             ipc_names = recv_obj.http_worker_ipcs
+         else:
+             raise ValueError(f"Unknown recv_obj type: {type(recv_obj)}")
+diff --git a/python/sglang/srt/managers/pending_abort_table.py b/python/sglang/srt/managers/pending_abort_table.py
+new file mode 100644
+index 0000000000..38d4fc9c54
+--- /dev/null
++++ b/python/sglang/srt/managers/pending_abort_table.py
+@@ -0,0 +1,39 @@
++"""Aborts that arrive before the request they name, applied when it passes."""
++
++import time
++from typing import Dict
++
++
++class PendingAbortTable:
++    """Rids whose abort arrived before the request; each entry is one-shot."""
++
++    # The gap from an abort to its request measured up to 26 s in an abort storm.
++    TTL = 30.0
++
++    def __init__(self) -> None:
++        # Insertion order is deadline order: fixed TTL, and record() re-inserts.
++        self._deadlines: Dict[str, float] = {}
++
++    def __len__(self) -> int:
++        self._prune()
++        return len(self._deadlines)
++
++    def record(self, rid: str) -> None:
++        self._prune()
++        self._deadlines.pop(rid, None)
++        self._deadlines[rid] = time.monotonic() + self.TTL
++
++    def consume(self, rid: str) -> bool:
++        self._prune()
++        return self._deadlines.pop(rid, None) is not None
++
++    def discard(self, rid: str) -> None:
++        self._deadlines.pop(rid, None)
++
++    def _prune(self) -> None:
++        now = time.monotonic()
++        while self._deadlines:
++            rid, deadline = next(iter(self._deadlines.items()))
++            if deadline > now:
++                break
++            del self._deadlines[rid]
+diff --git a/python/sglang/srt/managers/tokenizer_manager.py b/python/sglang/srt/managers/tokenizer_manager.py
+index 111844c46e..3d49e36503 100644
+--- a/python/sglang/srt/managers/tokenizer_manager.py
++++ b/python/sglang/srt/managers/tokenizer_manager.py
+@@ -152,6 +152,7 @@ from sglang.srt.managers.load_snapshot import (
+ )
+ from sglang.srt.managers.mm_utils import wrap_shm_features
+ from sglang.srt.managers.multimodal_processor import get_mm_processor, import_processors
++from sglang.srt.managers.pending_abort_table import PendingAbortTable
+ from sglang.srt.managers.positional_embeds_transport import PositionalEmbedsTransport
+ from sglang.srt.managers.req_types import (
+     get_request_return_hidden_states_mode,
+@@ -943,6 +944,8 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+     def init_running_status(self):
+         # Request states
+         self.rid_to_state: Dict[str, ReqState] = {}
++        # Used with a single tokenizer worker; with several, the router's table.
++        self.pending_aborts = PendingAbortTable()
+         self.encoder_dispatch_ready: Dict[str, threading.Event] = {}
+         self.event_loop = None
+         self.asyncio_tasks = set()
+@@ -1209,6 +1212,10 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+             rid: self.rid_to_state[rid]
+             for rid in ([obj.rid] if obj.is_single else obj.rid)
+         }
++        for rid, state in request_states.items():
++            if self.pending_aborts.consume(rid):
++                # Aborted before it registered: finished without dispatch.
++                state.abort_sent = True
+         for state in request_states.values():
+             state.waiting_at_pause_gate = True
+         try:
+@@ -3281,8 +3288,14 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+                     return
+                 state.abort_sent = True
+             elif get_serving().tokenizer_worker_num == 1:
++                # Not registered yet: the request may still be in the HTTP backlog.
++                self.pending_aborts.record(rid)
+                 return
+-        req = AbortReq(rid=rid, abort_all=abort_all)
++        req = AbortReq(
++            rid=rid,
++            abort_all=abort_all,
++            from_non_owner=not abort_all and state is None,
++        )
+         try:
+             self._dispatch_to_scheduler(req)
+         except BaseException:

@@ -1,0 +1,13 @@
+id = "sglang-stream-disconnect-abort"
+layer = "inference serving"
+kind = "debug"
+size = "multi-file"   # 2 source files, +40 / -19 lines
+source_repo = "https://github.com/sgl-project/sglang"
+source_change = "https://github.com/sgl-project/sglang/pull/46586"
+ai_assisted = "not declared. The squash commit message has one trailer, 'Co-authored-by: BBuf' (a person, an SGLang maintainer), and a pattern search of it for claude/copilot/cursor/codex/gpt/gemini/devin/agent/bot/'generated with' found nothing. The pull request page itself was not opened (the candidates list records 'AI declared: no'). This rules out declared model authorship only."
+review = "approved by BBuf (as recorded in docs/candidates/sglang_serving.md; BBuf is also named as co-author in the commit message)"
+base_commit = "6ec54519545f3255e2678c47464906f241da4ad7"
+fix_commit = "c81230bffe32a0ddb7d4b601d301af3a314ce9bf"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

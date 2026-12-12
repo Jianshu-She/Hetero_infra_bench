@@ -1,0 +1,208 @@
+FFFFFF......                                                             [100%]
+=================================== FAILURES ===================================
+______ TestWriteFailureStopsEngineRequest.test_first_write_fails_asgi_2_4 ______
+
+self = <test_chat_stream_disconnect.TestWriteFailureStopsEngineRequest testMethod=test_first_write_fails_asgi_2_4>
+
+    def test_first_write_fails_asgi_2_4(self):
+>       self._run("2.4", fail_on_body=1)
+
+test_chat_stream_disconnect.py:368: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_chat_stream_disconnect.py:365: in _run
+    self.run_async(drive())
+test_chat_stream_disconnect.py:269: in run_async
+    return asyncio.run(bounded())
+           ^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+uvloop/loop.pyx:1514: in uvloop.loop.Loop.run_until_complete
+    return future.result()
+test_chat_stream_disconnect.py:267: in bounded
+    return await asyncio.wait_for(coro, timeout=_CALL_TIMEOUT)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/tasks.py:520: in wait_for
+    return await fut
+           ^^^^^^^^^
+test_chat_stream_disconnect.py:343: in drive
+    self.assertIn(
+E   AssertionError: 'chat' not found in [] : the client is gone but the engine was never told to stop
+______ TestWriteFailureStopsEngineRequest.test_first_write_fails_asgi_2_5 ______
+
+self = <test_chat_stream_disconnect.TestWriteFailureStopsEngineRequest testMethod=test_first_write_fails_asgi_2_5>
+
+    def test_first_write_fails_asgi_2_5(self):
+>       self._run("2.5", fail_on_body=1)
+
+test_chat_stream_disconnect.py:374: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_chat_stream_disconnect.py:365: in _run
+    self.run_async(drive())
+test_chat_stream_disconnect.py:269: in run_async
+    return asyncio.run(bounded())
+           ^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+uvloop/loop.pyx:1514: in uvloop.loop.Loop.run_until_complete
+    return future.result()
+test_chat_stream_disconnect.py:267: in bounded
+    return await asyncio.wait_for(coro, timeout=_CALL_TIMEOUT)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/tasks.py:520: in wait_for
+    return await fut
+           ^^^^^^^^^
+test_chat_stream_disconnect.py:343: in drive
+    self.assertIn(
+E   AssertionError: 'chat' not found in [] : the client is gone but the engine was never told to stop
+______ TestWriteFailureStopsEngineRequest.test_later_write_fails_asgi_2_3 ______
+
+self = <test_chat_stream_disconnect.TestWriteFailureStopsEngineRequest testMethod=test_later_write_fails_asgi_2_3>
+
+    def test_later_write_fails_asgi_2_3(self):
+>       self._run("2.3", fail_on_body=3)
+
+test_chat_stream_disconnect.py:377: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_chat_stream_disconnect.py:365: in _run
+    self.run_async(drive())
+test_chat_stream_disconnect.py:269: in run_async
+    return asyncio.run(bounded())
+           ^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+uvloop/loop.pyx:1514: in uvloop.loop.Loop.run_until_complete
+    return future.result()
+test_chat_stream_disconnect.py:267: in bounded
+    return await asyncio.wait_for(coro, timeout=_CALL_TIMEOUT)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/tasks.py:520: in wait_for
+    return await fut
+           ^^^^^^^^^
+test_chat_stream_disconnect.py:343: in drive
+    self.assertIn(
+E   AssertionError: 'chat' not found in [] : the client is gone but the engine was never told to stop
+______ TestWriteFailureStopsEngineRequest.test_later_write_fails_asgi_2_4 ______
+
+self = <test_chat_stream_disconnect.TestWriteFailureStopsEngineRequest testMethod=test_later_write_fails_asgi_2_4>
+
+    def test_later_write_fails_asgi_2_4(self):
+>       self._run("2.4", fail_on_body=4)
+
+test_chat_stream_disconnect.py:371: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_chat_stream_disconnect.py:365: in _run
+    self.run_async(drive())
+test_chat_stream_disconnect.py:269: in run_async
+    return asyncio.run(bounded())
+           ^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+uvloop/loop.pyx:1514: in uvloop.loop.Loop.run_until_complete
+    return future.result()
+test_chat_stream_disconnect.py:267: in bounded
+    return await asyncio.wait_for(coro, timeout=_CALL_TIMEOUT)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/tasks.py:520: in wait_for
+    return await fut
+           ^^^^^^^^^
+test_chat_stream_disconnect.py:343: in drive
+    self.assertIn(
+E   AssertionError: 'chat' not found in [] : the client is gone but the engine was never told to stop
+_______________ TestDisconnectFlagStopsStream.test_flag_asgi_2_3 _______________
+
+self = <test_chat_stream_disconnect.TestDisconnectFlagStopsStream testMethod=test_flag_asgi_2_3>
+
+    def test_flag_asgi_2_3(self):
+>       self._run("2.3")
+
+test_chat_stream_disconnect.py:431: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_chat_stream_disconnect.py:425: in _run
+    self.run_async(drive())
+test_chat_stream_disconnect.py:269: in run_async
+    return asyncio.run(bounded())
+           ^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+uvloop/loop.pyx:1514: in uvloop.loop.Loop.run_until_complete
+    return future.result()
+test_chat_stream_disconnect.py:267: in bounded
+    return await asyncio.wait_for(coro, timeout=_CALL_TIMEOUT)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/tasks.py:520: in wait_for
+    return await fut
+           ^^^^^^^^^
+test_chat_stream_disconnect.py:416: in drive
+    self.assertIn(
+E   AssertionError: 'chat' not found in [] : client reported as disconnected, but the stream ran to the end
+_______________ TestDisconnectFlagStopsStream.test_flag_asgi_2_4 _______________
+
+self = <test_chat_stream_disconnect.TestDisconnectFlagStopsStream testMethod=test_flag_asgi_2_4>
+
+    def test_flag_asgi_2_4(self):
+>       self._run("2.4")
+
+test_chat_stream_disconnect.py:428: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_chat_stream_disconnect.py:425: in _run
+    self.run_async(drive())
+test_chat_stream_disconnect.py:269: in run_async
+    return asyncio.run(bounded())
+           ^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+uvloop/loop.pyx:1514: in uvloop.loop.Loop.run_until_complete
+    return future.result()
+test_chat_stream_disconnect.py:267: in bounded
+    return await asyncio.wait_for(coro, timeout=_CALL_TIMEOUT)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/tasks.py:520: in wait_for
+    return await fut
+           ^^^^^^^^^
+test_chat_stream_disconnect.py:416: in drive
+    self.assertIn(
+E   AssertionError: 'chat' not found in [] : client reported as disconnected, but the stream ran to the end
+=============================== warnings summary ===============================
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+../../workspace/repo/python/sglang/srt/layers/quantization/awq/awq.py:53
+  /workspace/repo/python/sglang/srt/layers/quantization/awq/awq.py:53: UserWarning: Only CUDA, HIP and XPU support AWQ currently.
+    warnings.warn(f"Only CUDA, HIP and XPU support AWQ currently.")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test_chat_stream_disconnect.py::TestWriteFailureStopsEngineRequest::test_first_write_fails_asgi_2_4
+FAILED test_chat_stream_disconnect.py::TestWriteFailureStopsEngineRequest::test_first_write_fails_asgi_2_5
+FAILED test_chat_stream_disconnect.py::TestWriteFailureStopsEngineRequest::test_later_write_fails_asgi_2_3
+FAILED test_chat_stream_disconnect.py::TestWriteFailureStopsEngineRequest::test_later_write_fails_asgi_2_4
+FAILED test_chat_stream_disconnect.py::TestDisconnectFlagStopsStream::test_flag_asgi_2_3
+FAILED test_chat_stream_disconnect.py::TestDisconnectFlagStopsStream::test_flag_asgi_2_4
+6 failed, 6 passed, 3 warnings in 36.13s

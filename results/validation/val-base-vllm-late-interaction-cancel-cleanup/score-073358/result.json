@@ -1,0 +1,1 @@
+{"task":"vllm-late-interaction-cancel-cleanup","run":"val-base-vllm-late-interaction-cancel-cleanup","exit_code":1,"reward":0,"summary":"12 failed, 7 passed in 37.28s"}

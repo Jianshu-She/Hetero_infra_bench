@@ -1,0 +1,16 @@
+id = "vllm-encoder-deferred-request-starvation"
+layer = "runtime"
+# The changed code is the engine's scheduler: which waiting requests run in a
+# step, and how the encoder cache (memory for image encoder outputs) is shared
+# between them.
+kind = "debug"
+size = "single point"   # 1 source file, +60 / -0 lines
+source_repo = "https://github.com/vllm-project/vllm"
+source_change = "https://github.com/vllm-project/vllm/pull/67385"
+ai_assisted = "not declared"   # checked in a local clone: the commit trailers name the author and the merge bot only, no coding assistant
+review = "approved by Isotr0py (maintainer), as recorded in docs/candidates/vllm_runtime.md; not re-checked here"
+base_commit = "fab6445e755c82fce10cba833e372436a7ea3629"
+fix_commit = "cdb3593068fc338ac0fbe1e96dd4eacafc2eb141"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

@@ -1,0 +1,12 @@
+.......                                               [100%]
+=============================== warnings summary ===============================
+../../workspace/repo/python/sglang/kernels/ops/attention/fla/utils.py:241
+  /workspace/repo/python/sglang/kernels/ops/attention/fla/utils.py:241: UserWarning: Triton is not supported on current platform, roll back to CPU.
+    warnings.warn(
+
+../../workspace/repo/python/sglang/srt/layers/quantization/awq/awq.py:55
+  /workspace/repo/python/sglang/srt/layers/quantization/awq/awq.py:55: UserWarning: Only CUDA, HIP and XPU support AWQ currently.
+    warnings.warn(f"Only CUDA, HIP and XPU support AWQ currently.")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+7 passed, 2 warnings, 19 subtests passed in 32.91s

@@ -1,0 +1,15 @@
+id = "vllm-streaming-session-abort-zombies"
+layer = "Inference serving"
+# The change is request-level behaviour of the serving frontend: how a
+# streaming-input session ends, and how its abort is routed across replicas.
+kind = "Debug"
+size = "Multi-file"   # 3 source files, +42 / -11 lines
+source_repo = "https://github.com/vllm-project/vllm"
+source_change = "https://github.com/vllm-project/vllm/pull/58942"
+ai_assisted = "declared"   # per the candidates file: the pull request description says it was prepared with AI assistance; the commit has no model trailer
+review = "approved and merged by project maintainer njhill (per the candidates file; not re-checked against the pull request page)"
+base_commit = "766c837bd535160dd52f8c3cc61f8a1782c847d4"
+fix_commit = "146350155321de06d178f50a5d5fff7afaad0128"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

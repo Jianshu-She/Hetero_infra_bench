@@ -1,0 +1,15 @@
+id = "vllm-late-interaction-cancel-cleanup"
+layer = "inference serving"
+# The changed code is the HTTP-side handler of the score / rerank endpoints
+# (request lifecycle: cancellation, cleanup of engine requests and of a cache).
+kind = "debug"
+size = "multi-file"   # 2 source files, +79 / -12 lines
+source_repo = "https://github.com/vllm-project/vllm"
+source_change = "https://github.com/vllm-project/vllm/pull/56617"
+ai_assisted = "declared"   # commit carries a 'Co-authored-by: Codex' trailer; the candidates list also records the PR's AI-assistance checkbox as ticked
+review = "taneem-ibrahim requested changes and later approved; merged by yewentao256 (as recorded in docs/candidates/vllm_serving.md; not re-checked against the PR page)"
+base_commit = "d2da27eb2defb88377636fba83d9a41ad35bf44d"
+fix_commit = "d33bfeef40edb158ddae320038737ee7923ad66f"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

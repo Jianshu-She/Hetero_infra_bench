@@ -1,0 +1,1729 @@
+W1212 07:44:36.462000 4002723 torch/_opaque_base.py:6] torch._opaque_base is deprecated, use torch._custom_class_base instead
+W1212 07:44:36.463000 4002723 torch/_library/opaque_object.py:288] register_opaque_type is deprecated, use register_custom_class instead
+W1212 07:44:36.463000 4002723 torch/_library/opaque_object.py:211] typ='value' is deprecated, use typ='constant' instead
+....FFFF......FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF....FF.F                     [100%]
+=================================== FAILURES ===================================
+_________ test_processor_abort_or_error_ends_the_session[abort-False] __________
+
+reason = <FinishReason.ABORT: 2>, queued_chunk = False
+
+    @pytest.mark.parametrize("queued_chunk", [False, True])
+    @pytest.mark.parametrize("reason", END_REASONS)
+    def test_processor_abort_or_error_ends_the_session(reason, queued_chunk):
+        processor, queue = _processor_with_session(queued_chunk)
+        processor.process_outputs(
+            [EngineCoreOutput(request_id="s1", new_token_ids=[], finish_reason=reason)]
+        )
+        out = queue.get_nowait()
+        assert out is not None, "no output was delivered for the ended session"
+        assert out.outputs[0].finish_reason == str(reason)
+>       assert out.finished is True, (
+            f"finish_reason={reason} on a streaming-input session was reported "
+            "with finished=False, so the caller keeps waiting"
+        )
+E       AssertionError: finish_reason=abort on a streaming-input session was reported with finished=False, so the caller keeps waiting
+E       assert False is True
+E        +  where False = RequestOutput(request_id=s1-ext, prompt=None, prompt_token_ids=[1, 2, 3], encoder_prompt=None, encoder_prompt_token_id... stop_reason=None)], finished=False, metrics=None, lora_request=None, num_cached_tokens=0, num_cache_creation_tokens=0).finished
+
+test_streaming_session_end.py:79: AssertionError
+__________ test_processor_abort_or_error_ends_the_session[abort-True] __________
+
+reason = <FinishReason.ABORT: 2>, queued_chunk = True
+
+    @pytest.mark.parametrize("queued_chunk", [False, True])
+    @pytest.mark.parametrize("reason", END_REASONS)
+    def test_processor_abort_or_error_ends_the_session(reason, queued_chunk):
+        processor, queue = _processor_with_session(queued_chunk)
+        processor.process_outputs(
+            [EngineCoreOutput(request_id="s1", new_token_ids=[], finish_reason=reason)]
+        )
+        out = queue.get_nowait()
+        assert out is not None, "no output was delivered for the ended session"
+        assert out.outputs[0].finish_reason == str(reason)
+>       assert out.finished is True, (
+            f"finish_reason={reason} on a streaming-input session was reported "
+            "with finished=False, so the caller keeps waiting"
+        )
+E       AssertionError: finish_reason=abort on a streaming-input session was reported with finished=False, so the caller keeps waiting
+E       assert False is True
+E        +  where False = RequestOutput(request_id=s1-ext, prompt=None, prompt_token_ids=[1, 2, 3, 7, 8], encoder_prompt=None, encoder_prompt_to... stop_reason=None)], finished=False, metrics=None, lora_request=None, num_cached_tokens=0, num_cache_creation_tokens=0).finished
+
+test_streaming_session_end.py:79: AssertionError
+_________ test_processor_abort_or_error_ends_the_session[error-False] __________
+
+reason = <FinishReason.ERROR: 3>, queued_chunk = False
+
+    @pytest.mark.parametrize("queued_chunk", [False, True])
+    @pytest.mark.parametrize("reason", END_REASONS)
+    def test_processor_abort_or_error_ends_the_session(reason, queued_chunk):
+        processor, queue = _processor_with_session(queued_chunk)
+        processor.process_outputs(
+            [EngineCoreOutput(request_id="s1", new_token_ids=[], finish_reason=reason)]
+        )
+        out = queue.get_nowait()
+        assert out is not None, "no output was delivered for the ended session"
+        assert out.outputs[0].finish_reason == str(reason)
+>       assert out.finished is True, (
+            f"finish_reason={reason} on a streaming-input session was reported "
+            "with finished=False, so the caller keeps waiting"
+        )
+E       AssertionError: finish_reason=error on a streaming-input session was reported with finished=False, so the caller keeps waiting
+E       assert False is True
+E        +  where False = RequestOutput(request_id=s1-ext, prompt=None, prompt_token_ids=[1, 2, 3], encoder_prompt=None, encoder_prompt_token_id... stop_reason=None)], finished=False, metrics=None, lora_request=None, num_cached_tokens=0, num_cache_creation_tokens=0).finished
+
+test_streaming_session_end.py:79: AssertionError
+__________ test_processor_abort_or_error_ends_the_session[error-True] __________
+
+reason = <FinishReason.ERROR: 3>, queued_chunk = True
+
+    @pytest.mark.parametrize("queued_chunk", [False, True])
+    @pytest.mark.parametrize("reason", END_REASONS)
+    def test_processor_abort_or_error_ends_the_session(reason, queued_chunk):
+        processor, queue = _processor_with_session(queued_chunk)
+        processor.process_outputs(
+            [EngineCoreOutput(request_id="s1", new_token_ids=[], finish_reason=reason)]
+        )
+        out = queue.get_nowait()
+        assert out is not None, "no output was delivered for the ended session"
+        assert out.outputs[0].finish_reason == str(reason)
+>       assert out.finished is True, (
+            f"finish_reason={reason} on a streaming-input session was reported "
+            "with finished=False, so the caller keeps waiting"
+        )
+E       AssertionError: finish_reason=error on a streaming-input session was reported with finished=False, so the caller keeps waiting
+E       assert False is True
+E        +  where False = RequestOutput(request_id=s1-ext, prompt=None, prompt_token_ids=[1, 2, 3, 7, 8], encoder_prompt=None, encoder_prompt_to... stop_reason=None)], finished=False, metrics=None, lora_request=None, num_cached_tokens=0, num_cache_creation_tokens=0).finished
+
+test_streaming_session_end.py:79: AssertionError
+__ test_generate_ends_when_engine_ends_session_while_input_idle[abort-False] ___
+
+reason = <FinishReason.ABORT: 2>, yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_generate_ends_when_engine_ends_session_while_input_idle(
+        reason, yield_on_send
+    ):
+        """The engine ends the session while the input stream is waiting for its
+        next chunk."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        never = asyncio.Event()
+    
+        async def inputs():
+            yield chunk(1, 2, 3)
+            await never.wait()
+            yield chunk(9)
+    
+        sess = Session(llm, inputs())
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            engine.emit(rid, [4])
+            await wait_until(lambda: len(sess.outputs) == 1, "first output")
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:249: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467aeb06b0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+___ test_generate_ends_when_engine_ends_session_while_input_idle[abort-True] ___
+
+reason = <FinishReason.ABORT: 2>, yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_generate_ends_when_engine_ends_session_while_input_idle(
+        reason, yield_on_send
+    ):
+        """The engine ends the session while the input stream is waiting for its
+        next chunk."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        never = asyncio.Event()
+    
+        async def inputs():
+            yield chunk(1, 2, 3)
+            await never.wait()
+            yield chunk(9)
+    
+        sess = Session(llm, inputs())
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            engine.emit(rid, [4])
+            await wait_until(lambda: len(sess.outputs) == 1, "first output")
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:249: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467ad24560>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+__ test_generate_ends_when_engine_ends_session_while_input_idle[error-False] ___
+
+reason = <FinishReason.ERROR: 3>, yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_generate_ends_when_engine_ends_session_while_input_idle(
+        reason, yield_on_send
+    ):
+        """The engine ends the session while the input stream is waiting for its
+        next chunk."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        never = asyncio.Event()
+    
+        async def inputs():
+            yield chunk(1, 2, 3)
+            await never.wait()
+            yield chunk(9)
+    
+        sess = Session(llm, inputs())
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            engine.emit(rid, [4])
+            await wait_until(lambda: len(sess.outputs) == 1, "first output")
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:249: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467ae0eae0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+___ test_generate_ends_when_engine_ends_session_while_input_idle[error-True] ___
+
+reason = <FinishReason.ERROR: 3>, yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_generate_ends_when_engine_ends_session_while_input_idle(
+        reason, yield_on_send
+    ):
+        """The engine ends the session while the input stream is waiting for its
+        next chunk."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        never = asyncio.Event()
+    
+        async def inputs():
+            yield chunk(1, 2, 3)
+            await never.wait()
+            yield chunk(9)
+    
+        sess = Session(llm, inputs())
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            engine.emit(rid, [4])
+            await wait_until(lambda: len(sess.outputs) == 1, "first output")
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:249: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467ad04da0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_sent_before_frontend_learns_session_ended[abort-stream_ends-False] _
+
+reason = <FinishReason.ABORT: 2>, tail = 'stream_ends', yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_sent_before_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The engine has ended the session, but its report has not been read yet
+        when the next chunk goes out. The engine treats that chunk as a new
+        session. Once the frontend reads the report, nothing may be left."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The input task is woken first, the output handler second.
+            gate.set()
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467abe4fb0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_sent_before_frontend_learns_session_ended[abort-stream_ends-True] _
+
+reason = <FinishReason.ABORT: 2>, tail = 'stream_ends', yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_sent_before_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The engine has ended the session, but its report has not been read yet
+        when the next chunk goes out. The engine treats that chunk as a new
+        session. Once the frontend reads the report, nothing may be left."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The input task is woken first, the output handler second.
+            gate.set()
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467abdd0a0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_sent_before_frontend_learns_session_ended[abort-stream_waits-False] _
+
+reason = <FinishReason.ABORT: 2>, tail = 'stream_waits', yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_sent_before_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The engine has ended the session, but its report has not been read yet
+        when the next chunk goes out. The engine treats that chunk as a new
+        session. Once the frontend reads the report, nothing may be left."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The input task is woken first, the output handler second.
+            gate.set()
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467ac04e30>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_sent_before_frontend_learns_session_ended[abort-stream_waits-True] _
+
+reason = <FinishReason.ABORT: 2>, tail = 'stream_waits', yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_sent_before_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The engine has ended the session, but its report has not been read yet
+        when the next chunk goes out. The engine treats that chunk as a new
+        session. Once the frontend reads the report, nothing may be left."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The input task is woken first, the output handler second.
+            gate.set()
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467ab74ce0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_sent_before_frontend_learns_session_ended[abort-more_chunks_at_once-False] _
+
+reason = <FinishReason.ABORT: 2>, tail = 'more_chunks_at_once'
+yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_sent_before_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The engine has ended the session, but its report has not been read yet
+        when the next chunk goes out. The engine treats that chunk as a new
+        session. Once the frontend reads the report, nothing may be left."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The input task is woken first, the output handler second.
+            gate.set()
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467ab84da0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_sent_before_frontend_learns_session_ended[abort-more_chunks_at_once-True] _
+
+reason = <FinishReason.ABORT: 2>, tail = 'more_chunks_at_once'
+yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_sent_before_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The engine has ended the session, but its report has not been read yet
+        when the next chunk goes out. The engine treats that chunk as a new
+        session. Once the frontend reads the report, nothing may be left."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The input task is woken first, the output handler second.
+            gate.set()
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467aa58b90>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_sent_before_frontend_learns_session_ended[error-stream_ends-False] _
+
+reason = <FinishReason.ERROR: 3>, tail = 'stream_ends', yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_sent_before_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The engine has ended the session, but its report has not been read yet
+        when the next chunk goes out. The engine treats that chunk as a new
+        session. Once the frontend reads the report, nothing may be left."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The input task is woken first, the output handler second.
+            gate.set()
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467ab85280>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_sent_before_frontend_learns_session_ended[error-stream_ends-True] _
+
+reason = <FinishReason.ERROR: 3>, tail = 'stream_ends', yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_sent_before_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The engine has ended the session, but its report has not been read yet
+        when the next chunk goes out. The engine treats that chunk as a new
+        session. Once the frontend reads the report, nothing may be left."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The input task is woken first, the output handler second.
+            gate.set()
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467ab74680>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_sent_before_frontend_learns_session_ended[error-stream_waits-False] _
+
+reason = <FinishReason.ERROR: 3>, tail = 'stream_waits', yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_sent_before_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The engine has ended the session, but its report has not been read yet
+        when the next chunk goes out. The engine treats that chunk as a new
+        session. Once the frontend reads the report, nothing may be left."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The input task is woken first, the output handler second.
+            gate.set()
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467ac043b0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_sent_before_frontend_learns_session_ended[error-stream_waits-True] _
+
+reason = <FinishReason.ERROR: 3>, tail = 'stream_waits', yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_sent_before_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The engine has ended the session, but its report has not been read yet
+        when the next chunk goes out. The engine treats that chunk as a new
+        session. Once the frontend reads the report, nothing may be left."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The input task is woken first, the output handler second.
+            gate.set()
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467abdc230>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_sent_before_frontend_learns_session_ended[error-more_chunks_at_once-False] _
+
+reason = <FinishReason.ERROR: 3>, tail = 'more_chunks_at_once'
+yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_sent_before_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The engine has ended the session, but its report has not been read yet
+        when the next chunk goes out. The engine treats that chunk as a new
+        session. Once the frontend reads the report, nothing may be left."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The input task is woken first, the output handler second.
+            gate.set()
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467abe5040>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_sent_before_frontend_learns_session_ended[error-more_chunks_at_once-True] _
+
+reason = <FinishReason.ERROR: 3>, tail = 'more_chunks_at_once'
+yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_sent_before_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The engine has ended the session, but its report has not been read yet
+        when the next chunk goes out. The engine treats that chunk as a new
+        session. Once the frontend reads the report, nothing may be left."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The input task is woken first, the output handler second.
+            gate.set()
+            engine.end_session(rid, reason)
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467ad07650>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_ready_just_after_frontend_learns_session_ended[abort-stream_ends-False] _
+
+reason = <FinishReason.ABORT: 2>, tail = 'stream_ends', yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_ready_just_after_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The frontend reads the engine's report first; the input stream has a
+        chunk ready in the same moment. Nothing may be left afterwards."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The output handler is woken first, the input task second.
+            engine.end_session(rid, reason)
+            gate.set()
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467ae0fef0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_ready_just_after_frontend_learns_session_ended[abort-stream_ends-True] _
+
+reason = <FinishReason.ABORT: 2>, tail = 'stream_ends', yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_ready_just_after_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The frontend reads the engine's report first; the input stream has a
+        chunk ready in the same moment. Nothing may be left afterwards."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The output handler is woken first, the input task second.
+            engine.end_session(rid, reason)
+            gate.set()
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467aef0710>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_ready_just_after_frontend_learns_session_ended[abort-stream_waits-False] _
+
+reason = <FinishReason.ABORT: 2>, tail = 'stream_waits', yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_ready_just_after_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The frontend reads the engine's report first; the input stream has a
+        chunk ready in the same moment. Nothing may be left afterwards."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The output handler is woken first, the input task second.
+            engine.end_session(rid, reason)
+            gate.set()
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467aeb2a80>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_ready_just_after_frontend_learns_session_ended[abort-stream_waits-True] _
+
+reason = <FinishReason.ABORT: 2>, tail = 'stream_waits', yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_ready_just_after_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The frontend reads the engine's report first; the input stream has a
+        chunk ready in the same moment. Nothing may be left afterwards."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The output handler is woken first, the input task second.
+            engine.end_session(rid, reason)
+            gate.set()
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467aa5b740>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_ready_just_after_frontend_learns_session_ended[abort-more_chunks_at_once-False] _
+
+reason = <FinishReason.ABORT: 2>, tail = 'more_chunks_at_once'
+yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_ready_just_after_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The frontend reads the engine's report first; the input stream has a
+        chunk ready in the same moment. Nothing may be left afterwards."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The output handler is woken first, the input task second.
+            engine.end_session(rid, reason)
+            gate.set()
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467aa7f7a0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_ready_just_after_frontend_learns_session_ended[abort-more_chunks_at_once-True] _
+
+reason = <FinishReason.ABORT: 2>, tail = 'more_chunks_at_once'
+yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_ready_just_after_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The frontend reads the engine's report first; the input stream has a
+        chunk ready in the same moment. Nothing may be left afterwards."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The output handler is woken first, the input task second.
+            engine.end_session(rid, reason)
+            gate.set()
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467aa577a0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_ready_just_after_frontend_learns_session_ended[error-stream_ends-False] _
+
+reason = <FinishReason.ERROR: 3>, tail = 'stream_ends', yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_ready_just_after_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The frontend reads the engine's report first; the input stream has a
+        chunk ready in the same moment. Nothing may be left afterwards."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The output handler is woken first, the input task second.
+            engine.end_session(rid, reason)
+            gate.set()
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467aa55bb0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_ready_just_after_frontend_learns_session_ended[error-stream_ends-True] _
+
+reason = <FinishReason.ERROR: 3>, tail = 'stream_ends', yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_ready_just_after_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The frontend reads the engine's report first; the input stream has a
+        chunk ready in the same moment. Nothing may be left afterwards."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The output handler is woken first, the input task second.
+            engine.end_session(rid, reason)
+            gate.set()
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467aa7c5c0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_ready_just_after_frontend_learns_session_ended[error-stream_waits-False] _
+
+reason = <FinishReason.ERROR: 3>, tail = 'stream_waits', yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_ready_just_after_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The frontend reads the engine's report first; the input stream has a
+        chunk ready in the same moment. Nothing may be left afterwards."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The output handler is woken first, the input task second.
+            engine.end_session(rid, reason)
+            gate.set()
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467aeb37d0>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_ready_just_after_frontend_learns_session_ended[error-stream_waits-True] _
+
+reason = <FinishReason.ERROR: 3>, tail = 'stream_waits', yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_ready_just_after_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The frontend reads the engine's report first; the input stream has a
+        chunk ready in the same moment. Nothing may be left afterwards."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The output handler is woken first, the input task second.
+            engine.end_session(rid, reason)
+            gate.set()
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467aea4860>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_ready_just_after_frontend_learns_session_ended[error-more_chunks_at_once-False] _
+
+reason = <FinishReason.ERROR: 3>, tail = 'more_chunks_at_once'
+yield_on_send = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_ready_just_after_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The frontend reads the engine's report first; the input stream has a
+        chunk ready in the same moment. Nothing may be left afterwards."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The output handler is woken first, the input task second.
+            engine.end_session(rid, reason)
+            gate.set()
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467ae1b950>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_ test_chunk_ready_just_after_frontend_learns_session_ended[error-more_chunks_at_once-True] _
+
+reason = <FinishReason.ERROR: 3>, tail = 'more_chunks_at_once'
+yield_on_send = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("yield_on_send", [False, True])
+    @pytest.mark.parametrize("tail", TAILS)
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_chunk_ready_just_after_frontend_learns_session_ended(
+        reason, tail, yield_on_send
+    ):
+        """The frontend reads the engine's report first; the input stream has a
+        chunk ready in the same moment. Nothing may be left afterwards."""
+        engine = FakeEngine(yield_on_send)
+        llm = make_async_llm(engine)
+        gate = asyncio.Event()
+    
+        sess = Session(llm, _racing_inputs(gate, tail))
+        try:
+            await wait_until(lambda: len(engine.adds()) == 1, "first chunk sent")
+            rid = _session_id(engine)
+            await settle()
+            # The output handler is woken first, the input task second.
+            engine.end_session(rid, reason)
+            gate.set()
+    
+>           await sess.wait_finished()
+
+test_streaming_session_end.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467ad06d50>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_________________ test_other_sessions_are_not_disturbed[abort] _________________
+
+reason = <FinishReason.ABORT: 2>
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_other_sessions_are_not_disturbed(reason):
+        """Ending one session leaves a second, healthy session running."""
+        engine = FakeEngine(False)
+        llm = make_async_llm(engine)
+        never = asyncio.Event()
+        end_b = asyncio.Event()
+    
+        async def inputs_a():
+            yield chunk(1, 2, 3)
+            await never.wait()
+    
+        async def inputs_b():
+            yield chunk(4, 5, 6)
+            await end_b.wait()
+    
+        a = Session(llm, inputs_a(), "sess-a")
+        await wait_until(lambda: len(engine.adds()) == 1, "session a started")
+        rid_a = engine.adds()[0][1]
+        b = Session(llm, inputs_b(), "sess-b")
+        try:
+            await wait_until(lambda: len(engine.adds()) == 2, "session b started")
+            rid_b = engine.adds()[1][1]
+            assert rid_a != rid_b
+    
+            engine.end_session(rid_a, reason)
+>           await a.wait_finished()
+
+test_streaming_session_end.py:377: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467abe5640>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+_________________ test_other_sessions_are_not_disturbed[error] _________________
+
+reason = <FinishReason.ERROR: 3>
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("reason", END_REASONS)
+    async def test_other_sessions_are_not_disturbed(reason):
+        """Ending one session leaves a second, healthy session running."""
+        engine = FakeEngine(False)
+        llm = make_async_llm(engine)
+        never = asyncio.Event()
+        end_b = asyncio.Event()
+    
+        async def inputs_a():
+            yield chunk(1, 2, 3)
+            await never.wait()
+    
+        async def inputs_b():
+            yield chunk(4, 5, 6)
+            await end_b.wait()
+    
+        a = Session(llm, inputs_a(), "sess-a")
+        await wait_until(lambda: len(engine.adds()) == 1, "session a started")
+        rid_a = engine.adds()[0][1]
+        b = Session(llm, inputs_b(), "sess-b")
+        try:
+            await wait_until(lambda: len(engine.adds()) == 2, "session b started")
+            rid_b = engine.adds()[1][1]
+            assert rid_a != rid_b
+    
+            engine.end_session(rid_a, reason)
+>           await a.wait_finished()
+
+test_streaming_session_end.py:377: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_streaming_session_end.Session object at 0x15467abddd60>
+
+    async def wait_finished(self):
+        done, _ = await asyncio.wait({self.task}, timeout=WAIT)
+        if not done:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+>           raise AssertionError(
+                "generate() did not finish after the engine ended the session"
+            )
+E           AssertionError: generate() did not finish after the engine ended the session
+
+test_streaming_session_end.py:129: AssertionError
+______ test_abort_after_engine_ended_session_with_chunk_in_flight[False] _______
+
+with_other_requests = False
+
+    @pytest.mark.parametrize("with_other_requests", [False, True])
+    def test_abort_after_engine_ended_session_with_chunk_in_flight(with_other_requests):
+        """Chunk 2 is sent while the session is, as far as the client knows,
+        still running. The engine had already ended the session, so chunk 2 makes
+        that engine start it again. Then the client reads the engine's 'finished'
+        message, and the frontend aborts the session. The abort must reach the
+        engine that holds the session."""
+    
+        async def main():
+            c = Cluster()
+            first = await c.add("s", resumable=True)
+            others = {}
+            if with_other_requests:
+                for i in range(NUM_ENGINES):
+                    others[f"r{i}"] = await c.add(f"r{i}")
+            # The engine ends the session by itself ...
+            c.live[first].discard("s")
+            # ... the next chunk is already on its way ...
+            assert await c.add("s", resumable=True) == first
+            # ... and only now does the client read the engine's message.
+            await c.engine_reports_finished("s")
+            assert c.holders("s") == [first]
+    
+            victim = "r1"
+            ids = ["s", victim] if with_other_requests else ["s"]
+            await c.client.abort_requests_async(ids)
+    
+            assert c.holders("s") == [], (
+                "the session is still alive on an engine after it was aborted; "
+                f"aborts sent per engine: {c.aborts}"
+            )
+            if with_other_requests:
+                # Ordinary requests are still aborted on their own engine only,
+                # and requests that were not named are not touched.
+                assert c.engines_sent_abort(victim) == [others[victim]]
+                for rid, engine in others.items():
+                    if rid != victim:
+                        assert c.engines_sent_abort(rid) == []
+                        assert c.holders(rid) == [engine]
+    
+>       run(main())
+
+test_lb_client_session_abort.py:209: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_lb_client_session_abort.py:103: in run
+    return asyncio.run(coro)
+           ^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def main():
+        c = Cluster()
+        first = await c.add("s", resumable=True)
+        others = {}
+        if with_other_requests:
+            for i in range(NUM_ENGINES):
+                others[f"r{i}"] = await c.add(f"r{i}")
+        # The engine ends the session by itself ...
+        c.live[first].discard("s")
+        # ... the next chunk is already on its way ...
+        assert await c.add("s", resumable=True) == first
+        # ... and only now does the client read the engine's message.
+        await c.engine_reports_finished("s")
+        assert c.holders("s") == [first]
+    
+        victim = "r1"
+        ids = ["s", victim] if with_other_requests else ["s"]
+        await c.client.abort_requests_async(ids)
+    
+>       assert c.holders("s") == [], (
+            "the session is still alive on an engine after it was aborted; "
+            f"aborts sent per engine: {c.aborts}"
+        )
+E       AssertionError: the session is still alive on an engine after it was aborted; aborts sent per engine: {b'\x00\x00': [], b'\x01\x00': [], b'\x02\x00': []}
+E       assert [b'\x00\x00'] == []
+E         
+E         Left contains one more item: b'\x00\x00'
+E         Use -v to get more diff
+
+test_lb_client_session_abort.py:196: AssertionError
+_______ test_abort_after_engine_ended_session_with_chunk_in_flight[True] _______
+
+with_other_requests = True
+
+    @pytest.mark.parametrize("with_other_requests", [False, True])
+    def test_abort_after_engine_ended_session_with_chunk_in_flight(with_other_requests):
+        """Chunk 2 is sent while the session is, as far as the client knows,
+        still running. The engine had already ended the session, so chunk 2 makes
+        that engine start it again. Then the client reads the engine's 'finished'
+        message, and the frontend aborts the session. The abort must reach the
+        engine that holds the session."""
+    
+        async def main():
+            c = Cluster()
+            first = await c.add("s", resumable=True)
+            others = {}
+            if with_other_requests:
+                for i in range(NUM_ENGINES):
+                    others[f"r{i}"] = await c.add(f"r{i}")
+            # The engine ends the session by itself ...
+            c.live[first].discard("s")
+            # ... the next chunk is already on its way ...
+            assert await c.add("s", resumable=True) == first
+            # ... and only now does the client read the engine's message.
+            await c.engine_reports_finished("s")
+            assert c.holders("s") == [first]
+    
+            victim = "r1"
+            ids = ["s", victim] if with_other_requests else ["s"]
+            await c.client.abort_requests_async(ids)
+    
+            assert c.holders("s") == [], (
+                "the session is still alive on an engine after it was aborted; "
+                f"aborts sent per engine: {c.aborts}"
+            )
+            if with_other_requests:
+                # Ordinary requests are still aborted on their own engine only,
+                # and requests that were not named are not touched.
+                assert c.engines_sent_abort(victim) == [others[victim]]
+                for rid, engine in others.items():
+                    if rid != victim:
+                        assert c.engines_sent_abort(rid) == []
+                        assert c.holders(rid) == [engine]
+    
+>       run(main())
+
+test_lb_client_session_abort.py:209: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_lb_client_session_abort.py:103: in run
+    return asyncio.run(coro)
+           ^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def main():
+        c = Cluster()
+        first = await c.add("s", resumable=True)
+        others = {}
+        if with_other_requests:
+            for i in range(NUM_ENGINES):
+                others[f"r{i}"] = await c.add(f"r{i}")
+        # The engine ends the session by itself ...
+        c.live[first].discard("s")
+        # ... the next chunk is already on its way ...
+        assert await c.add("s", resumable=True) == first
+        # ... and only now does the client read the engine's message.
+        await c.engine_reports_finished("s")
+        assert c.holders("s") == [first]
+    
+        victim = "r1"
+        ids = ["s", victim] if with_other_requests else ["s"]
+        await c.client.abort_requests_async(ids)
+    
+>       assert c.holders("s") == [], (
+            "the session is still alive on an engine after it was aborted; "
+            f"aborts sent per engine: {c.aborts}"
+        )
+E       AssertionError: the session is still alive on an engine after it was aborted; aborts sent per engine: {b'\x00\x00': [], b'\x01\x00': [], b'\x02\x00': ['r1']}
+E       assert [b'\x00\x00'] == []
+E         
+E         Left contains one more item: b'\x00\x00'
+E         Use -v to get more diff
+
+test_lb_client_session_abort.py:196: AssertionError
+_____________ test_repeated_sessions_do_not_leave_sessions_behind ______________
+
+    def test_repeated_sessions_do_not_leave_sessions_behind():
+        async def main():
+            c = Cluster()
+            for i in range(20):
+                sid = f"s{i}"
+                first = await c.add(sid, resumable=True)
+                c.live[first].discard(sid)
+                await c.add(sid, resumable=True)
+                await c.engine_reports_finished(sid)
+                await c.client.abort_requests_async([sid])
+            assert all(not ids for ids in c.live.values()), c.live
+    
+>       run(main())
+
+test_lb_client_session_abort.py:244: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_lb_client_session_abort.py:103: in run
+    return asyncio.run(coro)
+           ^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def main():
+        c = Cluster()
+        for i in range(20):
+            sid = f"s{i}"
+            first = await c.add(sid, resumable=True)
+            c.live[first].discard(sid)
+            await c.add(sid, resumable=True)
+            await c.engine_reports_finished(sid)
+            await c.client.abort_requests_async([sid])
+>       assert all(not ids for ids in c.live.values()), c.live
+E       AssertionError: {b'\x00\x00': {'s0', 's12', 's15', 's18', 's3', 's6', ...}, b'\x01\x00': {'s1', 's10', 's13', 's16', 's19', 's4', ...}, b'\x02\x00': {'s11', 's14', 's17', 's2', 's5', 's8'}}
+E       assert False
+E        +  where False = all(<generator object test_repeated_sessions_do_not_leave_sessions_behind.<locals>.main.<locals>.<genexpr> at 0x15467ab63c40>)
+
+test_lb_client_session_abort.py:242: AssertionError
+=========================== short test summary info ============================
+FAILED test_streaming_session_end.py::test_processor_abort_or_error_ends_the_session[abort-False]
+FAILED test_streaming_session_end.py::test_processor_abort_or_error_ends_the_session[abort-True]
+FAILED test_streaming_session_end.py::test_processor_abort_or_error_ends_the_session[error-False]
+FAILED test_streaming_session_end.py::test_processor_abort_or_error_ends_the_session[error-True]
+FAILED test_streaming_session_end.py::test_generate_ends_when_engine_ends_session_while_input_idle[abort-False]
+FAILED test_streaming_session_end.py::test_generate_ends_when_engine_ends_session_while_input_idle[abort-True]
+FAILED test_streaming_session_end.py::test_generate_ends_when_engine_ends_session_while_input_idle[error-False]
+FAILED test_streaming_session_end.py::test_generate_ends_when_engine_ends_session_while_input_idle[error-True]
+FAILED test_streaming_session_end.py::test_chunk_sent_before_frontend_learns_session_ended[abort-stream_ends-False]
+FAILED test_streaming_session_end.py::test_chunk_sent_before_frontend_learns_session_ended[abort-stream_ends-True]
+FAILED test_streaming_session_end.py::test_chunk_sent_before_frontend_learns_session_ended[abort-stream_waits-False]
+FAILED test_streaming_session_end.py::test_chunk_sent_before_frontend_learns_session_ended[abort-stream_waits-True]
+FAILED test_streaming_session_end.py::test_chunk_sent_before_frontend_learns_session_ended[abort-more_chunks_at_once-False]
+FAILED test_streaming_session_end.py::test_chunk_sent_before_frontend_learns_session_ended[abort-more_chunks_at_once-True]
+FAILED test_streaming_session_end.py::test_chunk_sent_before_frontend_learns_session_ended[error-stream_ends-False]
+FAILED test_streaming_session_end.py::test_chunk_sent_before_frontend_learns_session_ended[error-stream_ends-True]
+FAILED test_streaming_session_end.py::test_chunk_sent_before_frontend_learns_session_ended[error-stream_waits-False]
+FAILED test_streaming_session_end.py::test_chunk_sent_before_frontend_learns_session_ended[error-stream_waits-True]
+FAILED test_streaming_session_end.py::test_chunk_sent_before_frontend_learns_session_ended[error-more_chunks_at_once-False]
+FAILED test_streaming_session_end.py::test_chunk_sent_before_frontend_learns_session_ended[error-more_chunks_at_once-True]
+FAILED test_streaming_session_end.py::test_chunk_ready_just_after_frontend_learns_session_ended[abort-stream_ends-False]
+FAILED test_streaming_session_end.py::test_chunk_ready_just_after_frontend_learns_session_ended[abort-stream_ends-True]
+FAILED test_streaming_session_end.py::test_chunk_ready_just_after_frontend_learns_session_ended[abort-stream_waits-False]
+FAILED test_streaming_session_end.py::test_chunk_ready_just_after_frontend_learns_session_ended[abort-stream_waits-True]
+FAILED test_streaming_session_end.py::test_chunk_ready_just_after_frontend_learns_session_ended[abort-more_chunks_at_once-False]
+FAILED test_streaming_session_end.py::test_chunk_ready_just_after_frontend_learns_session_ended[abort-more_chunks_at_once-True]
+FAILED test_streaming_session_end.py::test_chunk_ready_just_after_frontend_learns_session_ended[error-stream_ends-False]
+FAILED test_streaming_session_end.py::test_chunk_ready_just_after_frontend_learns_session_ended[error-stream_ends-True]
+FAILED test_streaming_session_end.py::test_chunk_ready_just_after_frontend_learns_session_ended[error-stream_waits-False]
+FAILED test_streaming_session_end.py::test_chunk_ready_just_after_frontend_learns_session_ended[error-stream_waits-True]
+FAILED test_streaming_session_end.py::test_chunk_ready_just_after_frontend_learns_session_ended[error-more_chunks_at_once-False]
+FAILED test_streaming_session_end.py::test_chunk_ready_just_after_frontend_learns_session_ended[error-more_chunks_at_once-True]
+FAILED test_streaming_session_end.py::test_other_sessions_are_not_disturbed[abort]
+FAILED test_streaming_session_end.py::test_other_sessions_are_not_disturbed[error]
+FAILED test_lb_client_session_abort.py::test_abort_after_engine_ended_session_with_chunk_in_flight[False]
+FAILED test_lb_client_session_abort.py::test_abort_after_engine_ended_session_with_chunk_in_flight[True]
+FAILED test_lb_client_session_abort.py::test_repeated_sessions_do_not_leave_sessions_behind
+37 failed, 15 passed in 163.18s (0:02:43)

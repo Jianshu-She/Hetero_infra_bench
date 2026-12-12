@@ -1,0 +1,20 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+........................................................................ [ 90%]
+........                                                                 [100%]
+=============================== warnings summary ===============================
+test_admission_http.py::test_request_is_served_when_there_is_room[chat]
+test_admission_http.py::test_stream_is_served_when_there_is_room[chat]
+test_admission_http.py::test_request_for_n_results_needs_n_places[chat-False]
+test_admission_http.py::test_request_for_n_results_needs_n_places[chat-False]
+test_admission_http.py::test_request_for_n_results_needs_n_places[chat-True]
+test_admission_http.py::test_request_for_n_results_needs_n_places[chat-True]
+test_admission_http.py::test_endpoint_asks_with_the_number_of_results[chat]
+test_admission_http.py::test_endpoint_asks_with_the_number_of_results[chat]
+  /workspace/repo/vllm/entrypoints/openai/chat_completion/serving.py:314: DeprecationWarning: max_tokens is deprecated in favor of the max_completion_tokens field
+    else request.max_tokens,
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+80 passed, 8 warnings in 10.53s

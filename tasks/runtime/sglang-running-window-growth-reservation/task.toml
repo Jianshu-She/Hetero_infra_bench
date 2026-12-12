@@ -1,0 +1,13 @@
+id = "sglang-running-window-growth-reservation"
+layer = "runtime"
+kind = "debug"
+size = "multi-file"   # 3 source files, +88 / -10 lines
+source_repo = "https://github.com/sgl-project/sglang"
+source_change = "https://github.com/sgl-project/sglang/pull/51682"
+ai_assisted = "not declared (the squash commit message is the subject line only: no co-author trailer, and a pattern search for claude/copilot/cursor/codex/gpt/gemini/devin/agent/bot/'generated with' finds nothing; undeclared help cannot be excluded)"
+review = "comments from two collaborators (ch-wan, ZYHowell); no approval on record"
+base_commit = "58859cd81a40909faa7fdf85aa1ac00dbbb32d3b"
+fix_commit = "3c273067904b46626aad4284ce52f59c2948812f"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

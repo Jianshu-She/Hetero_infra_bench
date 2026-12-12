@@ -1,0 +1,254 @@
+.......                                               [100%]
+=================================== FAILURES ===================================
+_ TestAdmissionBesideRunningRequests.test_refuses_what_only_fits_in_the_running_requests_window_rows (running=1, pool_tokens=72) _
+
+self = <test_running_window_reservation.TestAdmissionBesideRunningRequests testMethod=test_refuses_what_only_fits_in_the_running_requests_window_rows>
+
+    def test_refuses_what_only_fits_in_the_running_requests_window_rows(self):
+        for running, pool_tokens in ((1, 72), (3, 128), (3, 136)):
+            with self.subTest(running=running, pool_tokens=pool_tokens):
+                adder, result = _next_pass(pool_tokens, running=running)
+>               self.assertEqual(adder.can_run_list, [])
+E               AssertionError: Lists differ: [Req(rid=B, input_ids=array('q', [1, 1, 1,[723 chars]se))] != []
+E               
+E               First list contains 1 additional elements.
+E               First extra element 0:
+E               Req(rid=B, input_ids=array('q', [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]), output_ids=array('q'), self.grammar=None, self.sampling_params=SamplingParams(max_new_tokens=32, stop=None, stop_token_ids=None, stop_regex=None, temperature=1.0, top_p=1.0, top_k=1073741824, min_p=0.0, frequency_penalty=0.0, presence_penalty=0.0, repetition_penalty=1.0, min_new_tokens=0, n=1, beam_width=None, json_schema=None, regex=None, ebnf=None, structural_tag=None, ignore_eos=False, skip_special_tokens=True, spaces_between_special_tokens=True, no_stop_trim=False, stream_interval=None, logit_bias=None, sampling_seed=None, custom_params=None, watermark=None, stop_strs=None, stop_regex_strs=None, stop_str_max_len=0, stop_regex_max_len=0, is_normalized=False, ebnf_full_assistant=False))
+E               
+E               Diff is 778 characters long. Set self.maxDiff to None to see it.
+
+test_running_window_reservation.py:187: AssertionError
+_ TestAdmissionBesideRunningRequests.test_refuses_what_only_fits_in_the_running_requests_window_rows (running=3, pool_tokens=128) _
+
+self = <test_running_window_reservation.TestAdmissionBesideRunningRequests testMethod=test_refuses_what_only_fits_in_the_running_requests_window_rows>
+
+    def test_refuses_what_only_fits_in_the_running_requests_window_rows(self):
+        for running, pool_tokens in ((1, 72), (3, 128), (3, 136)):
+            with self.subTest(running=running, pool_tokens=pool_tokens):
+                adder, result = _next_pass(pool_tokens, running=running)
+>               self.assertEqual(adder.can_run_list, [])
+E               AssertionError: Lists differ: [Req(rid=B, input_ids=array('q', [1, 1, 1,[723 chars]se))] != []
+E               
+E               First list contains 1 additional elements.
+E               First extra element 0:
+E               Req(rid=B, input_ids=array('q', [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]), output_ids=array('q'), self.grammar=None, self.sampling_params=SamplingParams(max_new_tokens=32, stop=None, stop_token_ids=None, stop_regex=None, temperature=1.0, top_p=1.0, top_k=1073741824, min_p=0.0, frequency_penalty=0.0, presence_penalty=0.0, repetition_penalty=1.0, min_new_tokens=0, n=1, beam_width=None, json_schema=None, regex=None, ebnf=None, structural_tag=None, ignore_eos=False, skip_special_tokens=True, spaces_between_special_tokens=True, no_stop_trim=False, stream_interval=None, logit_bias=None, sampling_seed=None, custom_params=None, watermark=None, stop_strs=None, stop_regex_strs=None, stop_str_max_len=0, stop_regex_max_len=0, is_normalized=False, ebnf_full_assistant=False))
+E               
+E               Diff is 778 characters long. Set self.maxDiff to None to see it.
+
+test_running_window_reservation.py:187: AssertionError
+_ TestAdmissionBesideRunningRequests.test_refuses_what_only_fits_in_the_running_requests_window_rows (running=3, pool_tokens=136) _
+
+self = <test_running_window_reservation.TestAdmissionBesideRunningRequests testMethod=test_refuses_what_only_fits_in_the_running_requests_window_rows>
+
+    def test_refuses_what_only_fits_in_the_running_requests_window_rows(self):
+        for running, pool_tokens in ((1, 72), (3, 128), (3, 136)):
+            with self.subTest(running=running, pool_tokens=pool_tokens):
+                adder, result = _next_pass(pool_tokens, running=running)
+>               self.assertEqual(adder.can_run_list, [])
+E               AssertionError: Lists differ: [Req(rid=B, input_ids=array('q', [1, 1, 1,[723 chars]se))] != []
+E               
+E               First list contains 1 additional elements.
+E               First extra element 0:
+E               Req(rid=B, input_ids=array('q', [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]), output_ids=array('q'), self.grammar=None, self.sampling_params=SamplingParams(max_new_tokens=32, stop=None, stop_token_ids=None, stop_regex=None, temperature=1.0, top_p=1.0, top_k=1073741824, min_p=0.0, frequency_penalty=0.0, presence_penalty=0.0, repetition_penalty=1.0, min_new_tokens=0, n=1, beam_width=None, json_schema=None, regex=None, ebnf=None, structural_tag=None, ignore_eos=False, skip_special_tokens=True, spaces_between_special_tokens=True, no_stop_trim=False, stream_interval=None, logit_bias=None, sampling_seed=None, custom_params=None, watermark=None, stop_strs=None, stop_regex_strs=None, stop_str_max_len=0, stop_regex_max_len=0, is_normalized=False, ebnf_full_assistant=False))
+E               
+E               Diff is 778 characters long. Set self.maxDiff to None to see it.
+
+test_running_window_reservation.py:187: AssertionError
+_ TestAdmissionBesideRunningRequests.test_reservation_is_in_window_offsets_before_any_request_is_added (running=1) _
+
+self = <test_running_window_reservation.TestAdmissionBesideRunningRequests testMethod=test_reservation_is_in_window_offsets_before_any_request_is_added>
+
+    def test_reservation_is_in_window_offsets_before_any_request_is_added(self):
+        for running in (1, 3):
+            with self.subTest(running=running):
+                adder, _ = _next_pass(176, running=running)
+                committed = adder.offsets_before_adding["window"]
+>               self.assertGreaterEqual(committed, 12 * running)
+E               AssertionError: 0 not greater than or equal to 12
+
+test_running_window_reservation.py:213: AssertionError
+_ TestAdmissionBesideRunningRequests.test_reservation_is_in_window_offsets_before_any_request_is_added (running=3) _
+
+self = <test_running_window_reservation.TestAdmissionBesideRunningRequests testMethod=test_reservation_is_in_window_offsets_before_any_request_is_added>
+
+    def test_reservation_is_in_window_offsets_before_any_request_is_added(self):
+        for running in (1, 3):
+            with self.subTest(running=running):
+                adder, _ = _next_pass(176, running=running)
+                committed = adder.offsets_before_adding["window"]
+>               self.assertGreaterEqual(committed, 12 * running)
+E               AssertionError: 0 not greater than or equal to 36
+
+test_running_window_reservation.py:213: AssertionError
+_ TestReservationTracksRetirement.test_reserved_rows_cover_future_growth_without_gross_excess (page=1, interval=8, prompt=12, new_tokens=96, windows={'near': 8, 'far': 20}) _
+
+self = <test_running_window_reservation.TestReservationTracksRetirement testMethod=test_reserved_rows_cover_future_growth_without_gross_excess>
+
+    def test_reserved_rows_cover_future_growth_without_gross_excess(self):
+        for case in self.CASES:
+            page, interval = case["page"], case["interval"]
+            with self.subTest(**case), contextlib.ExitStack() as stack:
+                setup_allocator_context()
+                stack.enter_context(
+                    envs.SGLANG_SWA_EVICTION_INTERVAL.override(interval)
+                )
+                stack.enter_context(
+                    envs.SGLANG_OPT_RELEASE_PREFILL_SWA.override(False)
+                )
+                # Precondition of the scenario, true before and after the fix:
+                # decode allocates one row ahead and retires every `interval`.
+                self.assertEqual(
+                    window_retirement(shares_prefixes=True),
+                    WindowRetirement(0, 1, interval),
+                )
+                states, commitments = _decode_trace(**case)
+                for step, committed in enumerate(commitments):
+                    for name in case["windows"]:
+                        adds = max(s[name] for s in states[step:]) - states[step][name]
+                        at = f"window {name}, pass {step}: committed {committed[name]}, request still adds {adds}"
+>                       self.assertGreaterEqual(committed[name], adds, at)
+E                       AssertionError: 0 not greater than or equal to 17 : window near, pass 0: committed 0, request still adds 17
+
+test_running_window_reservation.py:452: AssertionError
+_ TestReservationTracksRetirement.test_reserved_rows_cover_future_growth_without_gross_excess (page=1, interval=1, prompt=12, new_tokens=60, windows={'w': 8}) _
+
+self = <test_running_window_reservation.TestReservationTracksRetirement testMethod=test_reserved_rows_cover_future_growth_without_gross_excess>
+
+    def test_reserved_rows_cover_future_growth_without_gross_excess(self):
+        for case in self.CASES:
+            page, interval = case["page"], case["interval"]
+            with self.subTest(**case), contextlib.ExitStack() as stack:
+                setup_allocator_context()
+                stack.enter_context(
+                    envs.SGLANG_SWA_EVICTION_INTERVAL.override(interval)
+                )
+                stack.enter_context(
+                    envs.SGLANG_OPT_RELEASE_PREFILL_SWA.override(False)
+                )
+                # Precondition of the scenario, true before and after the fix:
+                # decode allocates one row ahead and retires every `interval`.
+                self.assertEqual(
+                    window_retirement(shares_prefixes=True),
+                    WindowRetirement(0, 1, interval),
+                )
+                states, commitments = _decode_trace(**case)
+                for step, committed in enumerate(commitments):
+                    for name in case["windows"]:
+                        adds = max(s[name] for s in states[step:]) - states[step][name]
+                        at = f"window {name}, pass {step}: committed {committed[name]}, request still adds {adds}"
+>                       self.assertGreaterEqual(committed[name], adds, at)
+E                       AssertionError: 0 not greater than or equal to 10 : window w, pass 0: committed 0, request still adds 10
+
+test_running_window_reservation.py:452: AssertionError
+_ TestReservationTracksRetirement.test_reserved_rows_cover_future_growth_without_gross_excess (page=1, interval=16, prompt=40, new_tokens=120, windows={'a': 4, 'b': 32}) _
+
+self = <test_running_window_reservation.TestReservationTracksRetirement testMethod=test_reserved_rows_cover_future_growth_without_gross_excess>
+
+    def test_reserved_rows_cover_future_growth_without_gross_excess(self):
+        for case in self.CASES:
+            page, interval = case["page"], case["interval"]
+            with self.subTest(**case), contextlib.ExitStack() as stack:
+                setup_allocator_context()
+                stack.enter_context(
+                    envs.SGLANG_SWA_EVICTION_INTERVAL.override(interval)
+                )
+                stack.enter_context(
+                    envs.SGLANG_OPT_RELEASE_PREFILL_SWA.override(False)
+                )
+                # Precondition of the scenario, true before and after the fix:
+                # decode allocates one row ahead and retires every `interval`.
+                self.assertEqual(
+                    window_retirement(shares_prefixes=True),
+                    WindowRetirement(0, 1, interval),
+                )
+                states, commitments = _decode_trace(**case)
+                for step, committed in enumerate(commitments):
+                    for name in case["windows"]:
+                        adds = max(s[name] for s in states[step:]) - states[step][name]
+                        at = f"window {name}, pass {step}: committed {committed[name]}, request still adds {adds}"
+>                       self.assertGreaterEqual(committed[name], adds, at)
+E                       AssertionError: 0 not greater than or equal to 21 : window a, pass 0: committed 0, request still adds 21
+
+test_running_window_reservation.py:452: AssertionError
+_ TestReservationTracksRetirement.test_reserved_rows_cover_future_growth_without_gross_excess (page=1, interval=5, prompt=3, new_tokens=70, windows={'a': 16}) _
+
+self = <test_running_window_reservation.TestReservationTracksRetirement testMethod=test_reserved_rows_cover_future_growth_without_gross_excess>
+
+    def test_reserved_rows_cover_future_growth_without_gross_excess(self):
+        for case in self.CASES:
+            page, interval = case["page"], case["interval"]
+            with self.subTest(**case), contextlib.ExitStack() as stack:
+                setup_allocator_context()
+                stack.enter_context(
+                    envs.SGLANG_SWA_EVICTION_INTERVAL.override(interval)
+                )
+                stack.enter_context(
+                    envs.SGLANG_OPT_RELEASE_PREFILL_SWA.override(False)
+                )
+                # Precondition of the scenario, true before and after the fix:
+                # decode allocates one row ahead and retires every `interval`.
+                self.assertEqual(
+                    window_retirement(shares_prefixes=True),
+                    WindowRetirement(0, 1, interval),
+                )
+                states, commitments = _decode_trace(**case)
+                for step, committed in enumerate(commitments):
+                    for name in case["windows"]:
+                        adds = max(s[name] for s in states[step:]) - states[step][name]
+                        at = f"window {name}, pass {step}: committed {committed[name]}, request still adds {adds}"
+>                       self.assertGreaterEqual(committed[name], adds, at)
+E                       AssertionError: 0 not greater than or equal to 22 : window a, pass 0: committed 0, request still adds 22
+
+test_running_window_reservation.py:452: AssertionError
+_ TestReservationTracksRetirement.test_reserved_rows_cover_future_growth_without_gross_excess (page=1, interval=8, prompt=12, new_tokens=10, windows={'near': 8, 'far': 20}) _
+
+self = <test_running_window_reservation.TestReservationTracksRetirement testMethod=test_reserved_rows_cover_future_growth_without_gross_excess>
+
+    def test_reserved_rows_cover_future_growth_without_gross_excess(self):
+        for case in self.CASES:
+            page, interval = case["page"], case["interval"]
+            with self.subTest(**case), contextlib.ExitStack() as stack:
+                setup_allocator_context()
+                stack.enter_context(
+                    envs.SGLANG_SWA_EVICTION_INTERVAL.override(interval)
+                )
+                stack.enter_context(
+                    envs.SGLANG_OPT_RELEASE_PREFILL_SWA.override(False)
+                )
+                # Precondition of the scenario, true before and after the fix:
+                # decode allocates one row ahead and retires every `interval`.
+                self.assertEqual(
+                    window_retirement(shares_prefixes=True),
+                    WindowRetirement(0, 1, interval),
+                )
+                states, commitments = _decode_trace(**case)
+                for step, committed in enumerate(commitments):
+                    for name in case["windows"]:
+                        adds = max(s[name] for s in states[step:]) - states[step][name]
+                        at = f"window {name}, pass {step}: committed {committed[name]}, request still adds {adds}"
+>                       self.assertGreaterEqual(committed[name], adds, at)
+E                       AssertionError: 0 not greater than or equal to 10 : window near, pass 0: committed 0, request still adds 10
+
+test_running_window_reservation.py:452: AssertionError
+=============================== warnings summary ===============================
+../../workspace/repo/python/sglang/kernels/ops/attention/fla/utils.py:241
+  /workspace/repo/python/sglang/kernels/ops/attention/fla/utils.py:241: UserWarning: Triton is not supported on current platform, roll back to CPU.
+    warnings.warn(
+
+../../workspace/repo/python/sglang/srt/layers/quantization/awq/awq.py:55
+  /workspace/repo/python/sglang/srt/layers/quantization/awq/awq.py:55: UserWarning: Only CUDA, HIP and XPU support AWQ currently.
+    warnings.warn(f"Only CUDA, HIP and XPU support AWQ currently.")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SUBFAILED(running=1, pool_tokens=72) test_running_window_reservation.py::TestAdmissionBesideRunningRequests::test_refuses_what_only_fits_in_the_running_requests_window_rows
+SUBFAILED(running=3, pool_tokens=128) test_running_window_reservation.py::TestAdmissionBesideRunningRequests::test_refuses_what_only_fits_in_the_running_requests_window_rows
+SUBFAILED(running=3, pool_tokens=136) test_running_window_reservation.py::TestAdmissionBesideRunningRequests::test_refuses_what_only_fits_in_the_running_requests_window_rows
+SUBFAILED(running=1) test_running_window_reservation.py::TestAdmissionBesideRunningRequests::test_reservation_is_in_window_offsets_before_any_request_is_added
+SUBFAILED(running=3) test_running_window_reservation.py::TestAdmissionBesideRunningRequests::test_reservation_is_in_window_offsets_before_any_request_is_added
+SUBFAILED(page=1, interval=8, prompt=12, new_tokens=96, windows={'near': 8, 'far': 20}) test_running_window_reservation.py::TestReservationTracksRetirement::test_reserved_rows_cover_future_growth_without_gross_excess
+SUBFAILED(page=1, interval=1, prompt=12, new_tokens=60, windows={'w': 8}) test_running_window_reservation.py::TestReservationTracksRetirement::test_reserved_rows_cover_future_growth_without_gross_excess
+SUBFAILED(page=1, interval=16, prompt=40, new_tokens=120, windows={'a': 4, 'b': 32}) test_running_window_reservation.py::TestReservationTracksRetirement::test_reserved_rows_cover_future_growth_without_gross_excess
+SUBFAILED(page=1, interval=5, prompt=3, new_tokens=70, windows={'a': 16}) test_running_window_reservation.py::TestReservationTracksRetirement::test_reserved_rows_cover_future_growth_without_gross_excess
+SUBFAILED(page=1, interval=8, prompt=12, new_tokens=10, windows={'near': 8, 'far': 20}) test_running_window_reservation.py::TestReservationTracksRetirement::test_reserved_rows_cover_future_growth_without_gross_excess
+10 failed, 7 passed, 2 warnings, 9 subtests passed in 32.31s

@@ -1,0 +1,145 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+...........F.FFF                                                         [100%]
+=================================== FAILURES ===================================
+___________ test_work_per_admission_does_not_grow_with_parked_loads ____________
+
+    def test_work_per_admission_does_not_grow_with_parked_loads():
+        small_calls, small_instr = _work_per_admission(Scheduler, 32)
+        large_calls, large_instr = _work_per_admission(Scheduler, 512)
+        # 16 times as many parked loads. The starting code needs about 16 times
+        # the work per admission; a constant-cost admission needs the same.
+>       assert large_calls <= 1.25 * small_calls + 5, (small_calls, large_calls)
+E       AssertionError: (372.0, 4212.0)
+E       assert 4212.0 <= ((1.25 * 372.0) + 5)
+
+test_parked_load_admission.py:382: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+_______ test_remaining_blocks_helper_is_not_called_for_parked_loads[64] ________
+
+num_parked = 64
+
+    @pytest.mark.parametrize("num_parked", [64, 512])
+    def test_remaining_blocks_helper_is_not_called_for_parked_loads(num_parked):
+        """`_request_remaining_blocks` exists in the starting code and is the
+        expensive part. While new loads are admitted it must not be called for
+        loads that are already parked, and only a bounded number of times for each
+        new one."""
+        seen: list[str] = []
+    
+        def wrap(s):
+            original = s._request_remaining_blocks
+    
+            def counting(request, *args, **kwargs):
+                seen.append(request.request_id)
+                return original(request, *args, **kwargs)
+    
+            s._request_remaining_blocks = counting
+    
+        _admission_step(Scheduler, num_parked, 8, wrap=wrap)
+>       assert not [i for i in seen if i.startswith("parked")]
+E       AssertionError: assert not ['parked17', 'parked49', 'parked52', 'parked38', 'parked60', 'parked14', ...]
+
+test_parked_load_admission.py:412: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+_______ test_remaining_blocks_helper_is_not_called_for_parked_loads[512] _______
+
+num_parked = 512
+
+    @pytest.mark.parametrize("num_parked", [64, 512])
+    def test_remaining_blocks_helper_is_not_called_for_parked_loads(num_parked):
+        """`_request_remaining_blocks` exists in the starting code and is the
+        expensive part. While new loads are admitted it must not be called for
+        loads that are already parked, and only a bounded number of times for each
+        new one."""
+        seen: list[str] = []
+    
+        def wrap(s):
+            original = s._request_remaining_blocks
+    
+            def counting(request, *args, **kwargs):
+                seen.append(request.request_id)
+                return original(request, *args, **kwargs)
+    
+            s._request_remaining_blocks = counting
+    
+        _admission_step(Scheduler, num_parked, 8, wrap=wrap)
+>       assert not [i for i in seen if i.startswith("parked")]
+E       AssertionError: assert not ['parked277', 'parked280', 'parked193', 'parked416', 'parked223', 'parked415', ...]
+
+test_parked_load_admission.py:412: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+_____________________ test_total_work_of_a_burst_of_loads ______________________
+
+    def test_total_work_of_a_burst_of_loads():
+        """300 requests arrive at once and all become asynchronous KV loads in one
+        scheduling step. The starting code spends about 45 000 helper evaluations
+        on this (every admission looks at all loads admitted before it); the work
+        must now be at most a quarter of the starting code's (the merged
+        upstream change needs about one thirteenth of the calls and one twelfth of
+        the instructions)."""
+    
+        def burst(scheduler_cls):
+            s = create_scheduler(
+                scheduler_cls=scheduler_cls,
+                max_num_seqs=400,
+                num_blocks=8000,
+                matched_tokens=64,
+            )
+            ids = [f"r{i}" for i in range(300)]
+            for r in create_requests(ids, num_tokens=80):
+                s.add_request(r)
+            with _WorkCounter() as work:
+                s.schedule()
+            assert all(s.requests[i].status == PARKED for i in ids)
+            return work
+    
+        old, new = burst(BaselineScheduler), burst(Scheduler)
+>       assert new.calls * 4 <= old.calls, (new.calls, old.calls)
+E       AssertionError: (385256, 385256)
+E       assert (385256 * 4) <= 385256
+E        +  where 385256 = <test_parked_load_admission._WorkCounter object at 0x153f8059ffb0>.calls
+E        +  and   385256 = <test_parked_load_admission._WorkCounter object at 0x153f8061bcb0>.calls
+
+test_parked_load_admission.py:440: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+=========================== short test summary info ============================
+FAILED test_parked_load_admission.py::test_work_per_admission_does_not_grow_with_parked_loads
+FAILED test_parked_load_admission.py::test_remaining_blocks_helper_is_not_called_for_parked_loads[64]
+FAILED test_parked_load_admission.py::test_remaining_blocks_helper_is_not_called_for_parked_loads[512]
+FAILED test_parked_load_admission.py::test_total_work_of_a_burst_of_loads - A...
+4 failed, 12 passed in 39.47s
