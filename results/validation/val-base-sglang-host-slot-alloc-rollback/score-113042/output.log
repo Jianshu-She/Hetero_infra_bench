@@ -1,0 +1,479 @@
+.....FFFFFFFFFFFFFFFF                                                    [100%]
+=================================== FAILURES ===================================
+_________ test_eviction_callback_error_gives_slots_back[RuntimeError] __________
+
+error_type = <class 'RuntimeError'>
+
+    @pytest.mark.parametrize("error_type", [RuntimeError, AllocBoom])
+    def test_eviction_callback_error_gives_slots_back(error_type):
+        group, pools = make_group(kv=4, draft=2, mamba=2, swa=1)
+        existing = group.alloc(2, pool=PoolName.DRAFT)
+        transfers = [
+            PoolTransfer(
+                name=PoolName.DRAFT, device_indices=torch.arange(2), host_indices=existing
+            ),
+            PoolTransfer(name=PoolName.MAMBA, device_indices=torch.arange(2)),
+            PoolTransfer(name=PoolName.SWA, device_indices=torch.arange(2)),
+        ]
+        failure = error_type("host eviction failed")
+        seen = []
+    
+        def evict(n):
+            seen.append(n)
+            raise failure
+    
+        group.get_entry(PoolName.SWA).host_evict_fn = evict
+    
+        with pytest.raises(error_type) as caught:
+            group.resolve_host_transfers(transfers)
+    
+        assert caught.value is failure
+        assert seen == [2]
+        # Slots the caller already held before the call are not touched.
+        assert transfers[0].host_indices is existing
+        assert pools[PoolName.DRAFT].free_calls == []
+        assert group.available_size(PoolName.DRAFT) == 0
+        # Slots taken by this call are returned, once.
+>       assert transfers[1].host_indices is None
+E       AssertionError: assert tensor([0, 1]) is None
+E        +  where tensor([0, 1]) = PoolTransfer(name=<PoolName.MAMBA: 'mamba'>, host_indices=tensor([0, 1]), device_indices=tensor([0, 1]), keys=None, hit_policy=<PoolHitPolicy.ALL_PAGES: 'all_pages'>, nodes_to_load=None, indices_from_pool=None, block_pages=0, group_pages=0).host_indices
+
+test_host_slot_rollback.py:203: AssertionError
+___________ test_eviction_callback_error_gives_slots_back[AllocBoom] ___________
+
+error_type = <class 'test_host_slot_rollback.AllocBoom'>
+
+    @pytest.mark.parametrize("error_type", [RuntimeError, AllocBoom])
+    def test_eviction_callback_error_gives_slots_back(error_type):
+        group, pools = make_group(kv=4, draft=2, mamba=2, swa=1)
+        existing = group.alloc(2, pool=PoolName.DRAFT)
+        transfers = [
+            PoolTransfer(
+                name=PoolName.DRAFT, device_indices=torch.arange(2), host_indices=existing
+            ),
+            PoolTransfer(name=PoolName.MAMBA, device_indices=torch.arange(2)),
+            PoolTransfer(name=PoolName.SWA, device_indices=torch.arange(2)),
+        ]
+        failure = error_type("host eviction failed")
+        seen = []
+    
+        def evict(n):
+            seen.append(n)
+            raise failure
+    
+        group.get_entry(PoolName.SWA).host_evict_fn = evict
+    
+        with pytest.raises(error_type) as caught:
+            group.resolve_host_transfers(transfers)
+    
+        assert caught.value is failure
+        assert seen == [2]
+        # Slots the caller already held before the call are not touched.
+        assert transfers[0].host_indices is existing
+        assert pools[PoolName.DRAFT].free_calls == []
+        assert group.available_size(PoolName.DRAFT) == 0
+        # Slots taken by this call are returned, once.
+>       assert transfers[1].host_indices is None
+E       AssertionError: assert tensor([0, 1]) is None
+E        +  where tensor([0, 1]) = PoolTransfer(name=<PoolName.MAMBA: 'mamba'>, host_indices=tensor([0, 1]), device_indices=tensor([0, 1]), keys=None, hit_policy=<PoolHitPolicy.ALL_PAGES: 'all_pages'>, nodes_to_load=None, indices_from_pool=None, block_pages=0, group_pages=0).host_indices
+
+test_host_slot_rollback.py:203: AssertionError
+______________ test_alloc_error_gives_earlier_slots_back[indexer] ______________
+
+failing = <PoolName.INDEXER: 'indexer'>
+
+    @pytest.mark.parametrize(
+        "failing", [PoolName.INDEXER, PoolName.MAMBA, PoolName.SWA]
+    )
+    def test_alloc_error_gives_earlier_slots_back(failing):
+        # Allocation goes through the pools in name order: draft, indexer, mamba, swa.
+        order = [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA, PoolName.SWA]
+        group, pools = make_group(kv=4, draft=2, indexer=2, mamba=2, swa=2)
+        transfers = side_transfers(
+            PoolName.SWA, PoolName.MAMBA, PoolName.DRAFT, PoolName.INDEXER
+        )
+        failure = AllocBoom("host allocation failed")
+        pools[failing].alloc_error = failure
+    
+        with pytest.raises(AllocBoom) as caught:
+            group.resolve_host_transfers(transfers)
+    
+        assert caught.value is failure
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_alloc_error_gives_earlier_slots_back.<locals>.<genexpr> at 0x150f77037780>)
+
+test_host_slot_rollback.py:228: AssertionError
+_______________ test_alloc_error_gives_earlier_slots_back[mamba] _______________
+
+failing = <PoolName.MAMBA: 'mamba'>
+
+    @pytest.mark.parametrize(
+        "failing", [PoolName.INDEXER, PoolName.MAMBA, PoolName.SWA]
+    )
+    def test_alloc_error_gives_earlier_slots_back(failing):
+        # Allocation goes through the pools in name order: draft, indexer, mamba, swa.
+        order = [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA, PoolName.SWA]
+        group, pools = make_group(kv=4, draft=2, indexer=2, mamba=2, swa=2)
+        transfers = side_transfers(
+            PoolName.SWA, PoolName.MAMBA, PoolName.DRAFT, PoolName.INDEXER
+        )
+        failure = AllocBoom("host allocation failed")
+        pools[failing].alloc_error = failure
+    
+        with pytest.raises(AllocBoom) as caught:
+            group.resolve_host_transfers(transfers)
+    
+        assert caught.value is failure
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_alloc_error_gives_earlier_slots_back.<locals>.<genexpr> at 0x150f76f0c380>)
+
+test_host_slot_rollback.py:228: AssertionError
+________________ test_alloc_error_gives_earlier_slots_back[swa] ________________
+
+failing = <PoolName.SWA: 'swa'>
+
+    @pytest.mark.parametrize(
+        "failing", [PoolName.INDEXER, PoolName.MAMBA, PoolName.SWA]
+    )
+    def test_alloc_error_gives_earlier_slots_back(failing):
+        # Allocation goes through the pools in name order: draft, indexer, mamba, swa.
+        order = [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA, PoolName.SWA]
+        group, pools = make_group(kv=4, draft=2, indexer=2, mamba=2, swa=2)
+        transfers = side_transfers(
+            PoolName.SWA, PoolName.MAMBA, PoolName.DRAFT, PoolName.INDEXER
+        )
+        failure = AllocBoom("host allocation failed")
+        pools[failing].alloc_error = failure
+    
+        with pytest.raises(AllocBoom) as caught:
+            group.resolve_host_transfers(transfers)
+    
+        assert caught.value is failure
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_alloc_error_gives_earlier_slots_back.<locals>.<genexpr> at 0x150f76f0d080>)
+
+test_host_slot_rollback.py:228: AssertionError
+_____________ test_free_error_during_undo_after_alloc_error[draft] _____________
+
+bad_free = <PoolName.DRAFT: 'draft'>
+
+    @pytest.mark.parametrize(
+        "bad_free", [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA]
+    )
+    def test_free_error_during_undo_after_alloc_error(bad_free):
+        allocated = [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA]
+        group, pools = make_group(kv=4, draft=2, indexer=2, mamba=2, swa=2)
+        transfers = side_transfers(*allocated, PoolName.SWA)
+        failure = AllocBoom("host allocation failed")
+        cleanup_failure = FreeBoom("host free failed")
+        pools[PoolName.SWA].alloc_error = failure
+        pools[bad_free].free_error = cleanup_failure
+    
+        with pytest.raises((AllocBoom, FreeBoom)) as caught:
+            group.resolve_host_transfers(transfers)
+    
+        # The caller sees the error that started the undo, not the one from free().
+        assert caught.value is failure
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_free_error_during_undo_after_alloc_error.<locals>.<genexpr> at 0x150f76f0e190>)
+
+test_host_slot_rollback.py:264: AssertionError
+____________ test_free_error_during_undo_after_alloc_error[indexer] ____________
+
+bad_free = <PoolName.INDEXER: 'indexer'>
+
+    @pytest.mark.parametrize(
+        "bad_free", [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA]
+    )
+    def test_free_error_during_undo_after_alloc_error(bad_free):
+        allocated = [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA]
+        group, pools = make_group(kv=4, draft=2, indexer=2, mamba=2, swa=2)
+        transfers = side_transfers(*allocated, PoolName.SWA)
+        failure = AllocBoom("host allocation failed")
+        cleanup_failure = FreeBoom("host free failed")
+        pools[PoolName.SWA].alloc_error = failure
+        pools[bad_free].free_error = cleanup_failure
+    
+        with pytest.raises((AllocBoom, FreeBoom)) as caught:
+            group.resolve_host_transfers(transfers)
+    
+        # The caller sees the error that started the undo, not the one from free().
+        assert caught.value is failure
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_free_error_during_undo_after_alloc_error.<locals>.<genexpr> at 0x150f76f0ee90>)
+
+test_host_slot_rollback.py:264: AssertionError
+_____________ test_free_error_during_undo_after_alloc_error[mamba] _____________
+
+bad_free = <PoolName.MAMBA: 'mamba'>
+
+    @pytest.mark.parametrize(
+        "bad_free", [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA]
+    )
+    def test_free_error_during_undo_after_alloc_error(bad_free):
+        allocated = [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA]
+        group, pools = make_group(kv=4, draft=2, indexer=2, mamba=2, swa=2)
+        transfers = side_transfers(*allocated, PoolName.SWA)
+        failure = AllocBoom("host allocation failed")
+        cleanup_failure = FreeBoom("host free failed")
+        pools[PoolName.SWA].alloc_error = failure
+        pools[bad_free].free_error = cleanup_failure
+    
+        with pytest.raises((AllocBoom, FreeBoom)) as caught:
+            group.resolve_host_transfers(transfers)
+    
+        # The caller sees the error that started the undo, not the one from free().
+        assert caught.value is failure
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_free_error_during_undo_after_alloc_error.<locals>.<genexpr> at 0x150f76f0fe00>)
+
+test_host_slot_rollback.py:264: AssertionError
+______________ test_free_error_during_undo_after_no_space[draft] _______________
+
+bad_free = <PoolName.DRAFT: 'draft'>
+
+    @pytest.mark.parametrize(
+        "bad_free", [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA]
+    )
+    def test_free_error_during_undo_after_no_space(bad_free):
+        allocated = [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA]
+        # swa has one slot, two are asked for: a plain "no space".
+        group, pools = make_group(kv=4, draft=2, indexer=2, mamba=2, swa=1)
+        transfers = side_transfers(*allocated, PoolName.SWA)
+        cleanup_failure = FreeBoom("host free failed")
+        pools[bad_free].free_error = cleanup_failure
+    
+        with pytest.raises(FreeBoom) as caught:
+            group.resolve_host_transfers(transfers)
+    
+        assert caught.value is cleanup_failure
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_free_error_during_undo_after_no_space.<locals>.<genexpr> at 0x150f76f0fc60>)
+
+test_host_slot_rollback.py:288: AssertionError
+_____________ test_free_error_during_undo_after_no_space[indexer] ______________
+
+bad_free = <PoolName.INDEXER: 'indexer'>
+
+    @pytest.mark.parametrize(
+        "bad_free", [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA]
+    )
+    def test_free_error_during_undo_after_no_space(bad_free):
+        allocated = [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA]
+        # swa has one slot, two are asked for: a plain "no space".
+        group, pools = make_group(kv=4, draft=2, indexer=2, mamba=2, swa=1)
+        transfers = side_transfers(*allocated, PoolName.SWA)
+        cleanup_failure = FreeBoom("host free failed")
+        pools[bad_free].free_error = cleanup_failure
+    
+        with pytest.raises(FreeBoom) as caught:
+            group.resolve_host_transfers(transfers)
+    
+        assert caught.value is cleanup_failure
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_free_error_during_undo_after_no_space.<locals>.<genexpr> at 0x150f76fadb10>)
+
+test_host_slot_rollback.py:288: AssertionError
+______________ test_free_error_during_undo_after_no_space[mamba] _______________
+
+bad_free = <PoolName.MAMBA: 'mamba'>
+
+    @pytest.mark.parametrize(
+        "bad_free", [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA]
+    )
+    def test_free_error_during_undo_after_no_space(bad_free):
+        allocated = [PoolName.DRAFT, PoolName.INDEXER, PoolName.MAMBA]
+        # swa has one slot, two are asked for: a plain "no space".
+        group, pools = make_group(kv=4, draft=2, indexer=2, mamba=2, swa=1)
+        transfers = side_transfers(*allocated, PoolName.SWA)
+        cleanup_failure = FreeBoom("host free failed")
+        pools[bad_free].free_error = cleanup_failure
+    
+        with pytest.raises(FreeBoom) as caught:
+            group.resolve_host_transfers(transfers)
+    
+        assert caught.value is cleanup_failure
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_free_error_during_undo_after_no_space.<locals>.<genexpr> at 0x150f76faeb50>)
+
+test_host_slot_rollback.py:288: AssertionError
+_ test_controller_gives_primary_slots_back_on_side_error[alloc-allocate_host_transfers] _
+
+entry = 'allocate_host_transfers', how = 'alloc'
+
+    @pytest.mark.parametrize("entry", ["allocate_host_transfers", "write"])
+    @pytest.mark.parametrize("how", ["alloc", "evict"])
+    def test_controller_gives_primary_slots_back_on_side_error(entry, how):
+        group, pools = make_group(kv=4, mamba=2, swa=1)
+        controller = make_controller(group)
+        transfers = side_transfers(PoolName.MAMBA, PoolName.SWA)
+        failure = AllocBoom("side pool failed")
+        if how == "alloc":
+            pools[PoolName.SWA].alloc_error = failure
+        else:
+    
+            def evict(n):
+                raise failure
+    
+            group.get_entry(PoolName.SWA).host_evict_fn = evict
+    
+        with pytest.raises(AllocBoom) as caught:
+            if entry == "write":
+                controller.write(torch.arange(2), extra_pools=transfers)
+            else:
+                controller.allocate_host_transfers(torch.arange(2), transfers)
+    
+        assert caught.value is failure
+        assert controller.write_queue == []
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_controller_gives_primary_slots_back_on_side_error.<locals>.<genexpr> at 0x150f76faec20>)
+
+test_host_slot_rollback.py:326: AssertionError
+_____ test_controller_gives_primary_slots_back_on_side_error[alloc-write] ______
+
+entry = 'write', how = 'alloc'
+
+    @pytest.mark.parametrize("entry", ["allocate_host_transfers", "write"])
+    @pytest.mark.parametrize("how", ["alloc", "evict"])
+    def test_controller_gives_primary_slots_back_on_side_error(entry, how):
+        group, pools = make_group(kv=4, mamba=2, swa=1)
+        controller = make_controller(group)
+        transfers = side_transfers(PoolName.MAMBA, PoolName.SWA)
+        failure = AllocBoom("side pool failed")
+        if how == "alloc":
+            pools[PoolName.SWA].alloc_error = failure
+        else:
+    
+            def evict(n):
+                raise failure
+    
+            group.get_entry(PoolName.SWA).host_evict_fn = evict
+    
+        with pytest.raises(AllocBoom) as caught:
+            if entry == "write":
+                controller.write(torch.arange(2), extra_pools=transfers)
+            else:
+                controller.allocate_host_transfers(torch.arange(2), transfers)
+    
+        assert caught.value is failure
+        assert controller.write_queue == []
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_controller_gives_primary_slots_back_on_side_error.<locals>.<genexpr> at 0x150f76fae330>)
+
+test_host_slot_rollback.py:326: AssertionError
+_ test_controller_gives_primary_slots_back_on_side_error[evict-allocate_host_transfers] _
+
+entry = 'allocate_host_transfers', how = 'evict'
+
+    @pytest.mark.parametrize("entry", ["allocate_host_transfers", "write"])
+    @pytest.mark.parametrize("how", ["alloc", "evict"])
+    def test_controller_gives_primary_slots_back_on_side_error(entry, how):
+        group, pools = make_group(kv=4, mamba=2, swa=1)
+        controller = make_controller(group)
+        transfers = side_transfers(PoolName.MAMBA, PoolName.SWA)
+        failure = AllocBoom("side pool failed")
+        if how == "alloc":
+            pools[PoolName.SWA].alloc_error = failure
+        else:
+    
+            def evict(n):
+                raise failure
+    
+            group.get_entry(PoolName.SWA).host_evict_fn = evict
+    
+        with pytest.raises(AllocBoom) as caught:
+            if entry == "write":
+                controller.write(torch.arange(2), extra_pools=transfers)
+            else:
+                controller.allocate_host_transfers(torch.arange(2), transfers)
+    
+        assert caught.value is failure
+        assert controller.write_queue == []
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_controller_gives_primary_slots_back_on_side_error.<locals>.<genexpr> at 0x150f76fc6400>)
+
+test_host_slot_rollback.py:326: AssertionError
+_____ test_controller_gives_primary_slots_back_on_side_error[evict-write] ______
+
+entry = 'write', how = 'evict'
+
+    @pytest.mark.parametrize("entry", ["allocate_host_transfers", "write"])
+    @pytest.mark.parametrize("how", ["alloc", "evict"])
+    def test_controller_gives_primary_slots_back_on_side_error(entry, how):
+        group, pools = make_group(kv=4, mamba=2, swa=1)
+        controller = make_controller(group)
+        transfers = side_transfers(PoolName.MAMBA, PoolName.SWA)
+        failure = AllocBoom("side pool failed")
+        if how == "alloc":
+            pools[PoolName.SWA].alloc_error = failure
+        else:
+    
+            def evict(n):
+                raise failure
+    
+            group.get_entry(PoolName.SWA).host_evict_fn = evict
+    
+        with pytest.raises(AllocBoom) as caught:
+            if entry == "write":
+                controller.write(torch.arange(2), extra_pools=transfers)
+            else:
+                controller.allocate_host_transfers(torch.arange(2), transfers)
+    
+        assert caught.value is failure
+        assert controller.write_queue == []
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_controller_gives_primary_slots_back_on_side_error.<locals>.<genexpr> at 0x150f77037e00>)
+
+test_host_slot_rollback.py:326: AssertionError
+________ test_controller_reports_original_error_when_primary_free_fails ________
+
+    def test_controller_reports_original_error_when_primary_free_fails():
+        group, pools = make_group(kv=4, mamba=2, swa=2)
+        controller = make_controller(group)
+        transfers = side_transfers(PoolName.MAMBA, PoolName.SWA)
+        failure = AllocBoom("side pool failed")
+        cleanup_failure = FreeBoom("primary free failed")
+        pools[PoolName.SWA].alloc_error = failure
+        pools[PoolName.KV].free_error = cleanup_failure
+    
+        with pytest.raises((AllocBoom, FreeBoom)) as caught:
+            controller.write(torch.arange(2), extra_pools=transfers)
+    
+        assert caught.value is failure
+        assert controller.write_queue == []
+>       assert all(t.host_indices is None for t in transfers)
+E       assert False
+E        +  where False = all(<generator object test_controller_reports_original_error_when_primary_free_fails.<locals>.<genexpr> at 0x150f770376b0>)
+
+test_host_slot_rollback.py:359: AssertionError
+=========================== short test summary info ============================
+FAILED test_host_slot_rollback.py::test_eviction_callback_error_gives_slots_back[RuntimeError]
+FAILED test_host_slot_rollback.py::test_eviction_callback_error_gives_slots_back[AllocBoom]
+FAILED test_host_slot_rollback.py::test_alloc_error_gives_earlier_slots_back[indexer]
+FAILED test_host_slot_rollback.py::test_alloc_error_gives_earlier_slots_back[mamba]
+FAILED test_host_slot_rollback.py::test_alloc_error_gives_earlier_slots_back[swa]
+FAILED test_host_slot_rollback.py::test_free_error_during_undo_after_alloc_error[draft]
+FAILED test_host_slot_rollback.py::test_free_error_during_undo_after_alloc_error[indexer]
+FAILED test_host_slot_rollback.py::test_free_error_during_undo_after_alloc_error[mamba]
+FAILED test_host_slot_rollback.py::test_free_error_during_undo_after_no_space[draft]
+FAILED test_host_slot_rollback.py::test_free_error_during_undo_after_no_space[indexer]
+FAILED test_host_slot_rollback.py::test_free_error_during_undo_after_no_space[mamba]
+FAILED test_host_slot_rollback.py::test_controller_gives_primary_slots_back_on_side_error[alloc-allocate_host_transfers]
+FAILED test_host_slot_rollback.py::test_controller_gives_primary_slots_back_on_side_error[alloc-write]
+FAILED test_host_slot_rollback.py::test_controller_gives_primary_slots_back_on_side_error[evict-allocate_host_transfers]
+FAILED test_host_slot_rollback.py::test_controller_gives_primary_slots_back_on_side_error[evict-write]
+FAILED test_host_slot_rollback.py::test_controller_reports_original_error_when_primary_free_fails
+16 failed, 5 passed in 16.96s

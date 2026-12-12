@@ -1,0 +1,13 @@
+id = "vllm-structured-output-reasoning-scan-cost"
+layer = "runtime"
+kind = "optimize"
+size = "multi-file"   # 4 source files, +132 / -42 lines (a correct single-file solution also exists, see VALIDATION.md)
+source_repo = "https://github.com/vllm-project/vllm"
+source_change = "https://github.com/vllm-project/vllm/pull/55223"
+ai_assisted = "not declared"   # the squash commit message has two Signed-off-by lines and one human Co-authored-by line, no assistant named (read in a local clone)
+review = "approved by yewentao256 (maintainer), as recorded in docs/candidates/vllm_runtime.md; not re-checked here"
+base_commit = "73f61d12aa5cfa55092bb45b582475b4e2ba20ff"
+fix_commit = "29f46ac475322cfc14ced890825b9a149ada3608"
+hardware_required = "cpu"
+check = "tests"   # decisions equal to the starting code + counted work (elements read from the token history); nothing is timed
+validated = "yes"

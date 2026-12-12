@@ -1,0 +1,1030 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+FFF........FFFFFFFFFFFFFFFFFFFFFF                                        [100%]
+=================================== FAILURES ===================================
+_________________ test_option_default_and_valid_values[cli0-0] _________________
+
+cli = [], expected = 0
+
+    @pytest.mark.parametrize(
+        "cli, expected",
+        [([], 0), (["--sse-keep-alive-interval", "0"], 0), (["--sse-keep-alive-interval", "15"], 15)],
+    )
+    def test_option_default_and_valid_values(cli, expected):
+        args = serve_parser().parse_args(cli)
+>       assert args.sse_keep_alive_interval == expected
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Namespace' object has no attribute 'sse_keep_alive_interval'
+
+test_sse_keepalive_idle_streams.py:247: AttributeError
+_________________ test_option_default_and_valid_values[cli1-0] _________________
+
+cli = ['--sse-keep-alive-interval', '0'], expected = 0
+
+    @pytest.mark.parametrize(
+        "cli, expected",
+        [([], 0), (["--sse-keep-alive-interval", "0"], 0), (["--sse-keep-alive-interval", "15"], 15)],
+    )
+    def test_option_default_and_valid_values(cli, expected):
+>       args = serve_parser().parse_args(cli)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:246: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+________________ test_option_default_and_valid_values[cli2-15] _________________
+
+cli = ['--sse-keep-alive-interval', '15'], expected = 15
+
+    @pytest.mark.parametrize(
+        "cli, expected",
+        [([], 0), (["--sse-keep-alive-interval", "0"], 0), (["--sse-keep-alive-interval", "15"], 15)],
+    )
+    def test_option_default_and_valid_values(cli, expected):
+>       args = serve_parser().parse_args(cli)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:246: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+_________ test_disabled_stream_is_unchanged_even_when_idle[cli1-chat] __________
+
+endpoint = 'chat', cli = ['--sse-keep-alive-interval', '0']
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    @pytest.mark.parametrize("cli", [[], ["--sse-keep-alive-interval", "0"]])
+    async def test_disabled_stream_is_unchanged_even_when_idle(endpoint, cli):
+        src = Source(sse("a", "b"), gates=[1])
+>       app, _ = make_app(cli, src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:274: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+______ test_disabled_stream_is_unchanged_even_when_idle[cli1-completion] _______
+
+endpoint = 'completion', cli = ['--sse-keep-alive-interval', '0']
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    @pytest.mark.parametrize("cli", [[], ["--sse-keep-alive-interval", "0"]])
+    async def test_disabled_stream_is_unchanged_even_when_idle(endpoint, cli):
+        src = Source(sse("a", "b"), gates=[1])
+>       app, _ = make_app(cli, src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:274: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+______________ test_non_streaming_error_reply_is_unchanged[chat] _______________
+
+endpoint = 'chat'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    async def test_non_streaming_error_reply_is_unchanged(endpoint):
+        def make_error():
+            return ErrorResponse(
+                error=ErrorInfo(message="bad input", type="BadRequestError", code=400)
+            )
+    
+>       app, handler = make_app(["--sse-keep-alive-interval", "1"], make_error)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:295: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+___________ test_non_streaming_error_reply_is_unchanged[completion] ____________
+
+endpoint = 'completion'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    async def test_non_streaming_error_reply_is_unchanged(endpoint):
+        def make_error():
+            return ErrorResponse(
+                error=ErrorInfo(message="bad input", type="BadRequestError", code=400)
+            )
+    
+>       app, handler = make_app(["--sse-keep-alive-interval", "1"], make_error)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:295: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+_______________ test_keep_alives_repeat_before_first_chunk[chat] _______________
+
+endpoint = 'chat'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    async def test_keep_alives_repeat_before_first_chunk(endpoint):
+        """Queue wait / prompt processing: nothing produced yet."""
+        before = asyncio.all_tasks()
+        src = Source(sse("first", "[DONE]"), gates=[0])
+>       app, _ = make_app(["--sse-keep-alive-interval", "1"], src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:314: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+____________ test_keep_alives_repeat_before_first_chunk[completion] ____________
+
+endpoint = 'completion'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    async def test_keep_alives_repeat_before_first_chunk(endpoint):
+        """Queue wait / prompt processing: nothing produced yet."""
+        before = asyncio.all_tasks()
+        src = Source(sse("first", "[DONE]"), gates=[0])
+>       app, _ = make_app(["--sse-keep-alive-interval", "1"], src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:314: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+________ test_keep_alives_between_chunks_lose_and_reorder_nothing[chat] ________
+
+endpoint = 'chat'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    async def test_keep_alives_between_chunks_lose_and_reorder_nothing(endpoint):
+        before = asyncio.all_tasks()
+        names = ["a", "b", "c", "d", "[DONE]"]
+        src = Source(sse(*names), gates=[1, 3])
+>       app, _ = make_app(["--sse-keep-alive-interval", "1"], src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:339: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+_____ test_keep_alives_between_chunks_lose_and_reorder_nothing[completion] _____
+
+endpoint = 'completion'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    async def test_keep_alives_between_chunks_lose_and_reorder_nothing(endpoint):
+        before = asyncio.all_tasks()
+        names = ["a", "b", "c", "d", "[DONE]"]
+        src = Source(sse(*names), gates=[1, 3])
+>       app, _ = make_app(["--sse-keep-alive-interval", "1"], src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:339: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+______________ test_no_keep_alive_while_chunks_keep_coming[chat] _______________
+
+endpoint = 'chat'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    async def test_no_keep_alive_while_chunks_keep_coming(endpoint):
+        """The interval counts idle time, not time since the response started:
+        a stream that produces a chunk every 0.25 s for 7.5 s with a 3 s interval
+        gets no keep-alive line."""
+        names = [str(i) for i in range(30)]
+    
+        async def steady():
+            for n in names:
+                await asyncio.sleep(0.25)
+                yield f"data: {n}\n\n"
+    
+>       app, _ = make_app(["--sse-keep-alive-interval", "3"], steady)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+___________ test_no_keep_alive_while_chunks_keep_coming[completion] ____________
+
+endpoint = 'completion'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    async def test_no_keep_alive_while_chunks_keep_coming(endpoint):
+        """The interval counts idle time, not time since the response started:
+        a stream that produces a chunk every 0.25 s for 7.5 s with a 3 s interval
+        gets no keep-alive line."""
+        names = [str(i) for i in range(30)]
+    
+        async def steady():
+            for n in names:
+                await asyncio.sleep(0.25)
+                yield f"data: {n}\n\n"
+    
+>       app, _ = make_app(["--sse-keep-alive-interval", "3"], steady)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+________________ test_fast_and_empty_streams_end_at_once[chat] _________________
+
+endpoint = 'chat'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    async def test_fast_and_empty_streams_end_at_once(endpoint):
+        before = asyncio.all_tasks()
+        for names in (["a", "b", "c"], []):
+            src = Source(sse(*names))
+>           app, _ = make_app(["--sse-keep-alive-interval", "3600"], src.stream)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:390: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+_____________ test_fast_and_empty_streams_end_at_once[completion] ______________
+
+endpoint = 'completion'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    async def test_fast_and_empty_streams_end_at_once(endpoint):
+        before = asyncio.all_tasks()
+        for names in (["a", "b", "c"], []):
+            src = Source(sse(*names))
+>           app, _ = make_app(["--sse-keep-alive-interval", "3600"], src.stream)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:390: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+____________ test_stream_error_surfaces_as_without_keep_alive[chat] ____________
+
+endpoint = 'chat'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    async def test_stream_error_surfaces_as_without_keep_alive(endpoint):
+        """An exception raised by the stream after an idle period must reach the
+        server exactly as it does when keep-alive is off."""
+        outcomes = {}
+        for label, cli in (("off", []), ("on", ["--sse-keep-alive-interval", "1"])):
+            before = asyncio.all_tasks()
+            src = Source(sse("before"), gates=[0], error=RuntimeError("boom"))
+>           app, _ = make_app(cli, src.stream)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:412: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+_________ test_stream_error_surfaces_as_without_keep_alive[completion] _________
+
+endpoint = 'completion'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    async def test_stream_error_surfaces_as_without_keep_alive(endpoint):
+        """An exception raised by the stream after an idle period must reach the
+        server exactly as it does when keep-alive is off."""
+        outcomes = {}
+        for label, cli in (("off", []), ("on", ["--sse-keep-alive-interval", "1"])):
+            before = asyncio.all_tasks()
+            src = Source(sse("before"), gates=[0], error=RuntimeError("boom"))
+>           app, _ = make_app(cli, src.stream)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:412: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+__ test_disconnect_stops_the_stream_and_cleans_up[before_first_chunk-1-chat] ___
+
+endpoint = 'chat', interval = '1', where = 'before_first_chunk'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    @pytest.mark.parametrize("interval", ["1", "3600"])
+    @pytest.mark.parametrize("where", ["before_first_chunk", "mid_stream"])
+    async def test_disconnect_stops_the_stream_and_cleans_up(endpoint, interval, where):
+        """When the client disconnects while the stream is waiting, the stream's
+        own clean-up must run (this is what aborts the request in the engine), the
+        request must end, and nothing may be left running."""
+        before = asyncio.all_tasks()
+        if where == "before_first_chunk":
+            src = Source(sse("never"), gates=[0])
+        else:
+            src = Source(sse("a", "b"), hang_at_end=True)
+>       app, _ = make_app(["--sse-keep-alive-interval", interval], src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:443: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+_ test_disconnect_stops_the_stream_and_cleans_up[before_first_chunk-1-completion] _
+
+endpoint = 'completion', interval = '1', where = 'before_first_chunk'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    @pytest.mark.parametrize("interval", ["1", "3600"])
+    @pytest.mark.parametrize("where", ["before_first_chunk", "mid_stream"])
+    async def test_disconnect_stops_the_stream_and_cleans_up(endpoint, interval, where):
+        """When the client disconnects while the stream is waiting, the stream's
+        own clean-up must run (this is what aborts the request in the engine), the
+        request must end, and nothing may be left running."""
+        before = asyncio.all_tasks()
+        if where == "before_first_chunk":
+            src = Source(sse("never"), gates=[0])
+        else:
+            src = Source(sse("a", "b"), hang_at_end=True)
+>       app, _ = make_app(["--sse-keep-alive-interval", interval], src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:443: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+_ test_disconnect_stops_the_stream_and_cleans_up[before_first_chunk-3600-chat] _
+
+endpoint = 'chat', interval = '3600', where = 'before_first_chunk'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    @pytest.mark.parametrize("interval", ["1", "3600"])
+    @pytest.mark.parametrize("where", ["before_first_chunk", "mid_stream"])
+    async def test_disconnect_stops_the_stream_and_cleans_up(endpoint, interval, where):
+        """When the client disconnects while the stream is waiting, the stream's
+        own clean-up must run (this is what aborts the request in the engine), the
+        request must end, and nothing may be left running."""
+        before = asyncio.all_tasks()
+        if where == "before_first_chunk":
+            src = Source(sse("never"), gates=[0])
+        else:
+            src = Source(sse("a", "b"), hang_at_end=True)
+>       app, _ = make_app(["--sse-keep-alive-interval", interval], src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:443: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+_ test_disconnect_stops_the_stream_and_cleans_up[before_first_chunk-3600-completion] _
+
+endpoint = 'completion', interval = '3600', where = 'before_first_chunk'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    @pytest.mark.parametrize("interval", ["1", "3600"])
+    @pytest.mark.parametrize("where", ["before_first_chunk", "mid_stream"])
+    async def test_disconnect_stops_the_stream_and_cleans_up(endpoint, interval, where):
+        """When the client disconnects while the stream is waiting, the stream's
+        own clean-up must run (this is what aborts the request in the engine), the
+        request must end, and nothing may be left running."""
+        before = asyncio.all_tasks()
+        if where == "before_first_chunk":
+            src = Source(sse("never"), gates=[0])
+        else:
+            src = Source(sse("a", "b"), hang_at_end=True)
+>       app, _ = make_app(["--sse-keep-alive-interval", interval], src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:443: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+______ test_disconnect_stops_the_stream_and_cleans_up[mid_stream-1-chat] _______
+
+endpoint = 'chat', interval = '1', where = 'mid_stream'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    @pytest.mark.parametrize("interval", ["1", "3600"])
+    @pytest.mark.parametrize("where", ["before_first_chunk", "mid_stream"])
+    async def test_disconnect_stops_the_stream_and_cleans_up(endpoint, interval, where):
+        """When the client disconnects while the stream is waiting, the stream's
+        own clean-up must run (this is what aborts the request in the engine), the
+        request must end, and nothing may be left running."""
+        before = asyncio.all_tasks()
+        if where == "before_first_chunk":
+            src = Source(sse("never"), gates=[0])
+        else:
+            src = Source(sse("a", "b"), hang_at_end=True)
+>       app, _ = make_app(["--sse-keep-alive-interval", interval], src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:443: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+___ test_disconnect_stops_the_stream_and_cleans_up[mid_stream-1-completion] ____
+
+endpoint = 'completion', interval = '1', where = 'mid_stream'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    @pytest.mark.parametrize("interval", ["1", "3600"])
+    @pytest.mark.parametrize("where", ["before_first_chunk", "mid_stream"])
+    async def test_disconnect_stops_the_stream_and_cleans_up(endpoint, interval, where):
+        """When the client disconnects while the stream is waiting, the stream's
+        own clean-up must run (this is what aborts the request in the engine), the
+        request must end, and nothing may be left running."""
+        before = asyncio.all_tasks()
+        if where == "before_first_chunk":
+            src = Source(sse("never"), gates=[0])
+        else:
+            src = Source(sse("a", "b"), hang_at_end=True)
+>       app, _ = make_app(["--sse-keep-alive-interval", interval], src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:443: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+_____ test_disconnect_stops_the_stream_and_cleans_up[mid_stream-3600-chat] _____
+
+endpoint = 'chat', interval = '3600', where = 'mid_stream'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    @pytest.mark.parametrize("interval", ["1", "3600"])
+    @pytest.mark.parametrize("where", ["before_first_chunk", "mid_stream"])
+    async def test_disconnect_stops_the_stream_and_cleans_up(endpoint, interval, where):
+        """When the client disconnects while the stream is waiting, the stream's
+        own clean-up must run (this is what aborts the request in the engine), the
+        request must end, and nothing may be left running."""
+        before = asyncio.all_tasks()
+        if where == "before_first_chunk":
+            src = Source(sse("never"), gates=[0])
+        else:
+            src = Source(sse("a", "b"), hang_at_end=True)
+>       app, _ = make_app(["--sse-keep-alive-interval", interval], src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:443: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+__ test_disconnect_stops_the_stream_and_cleans_up[mid_stream-3600-completion] __
+
+endpoint = 'completion', interval = '3600', where = 'mid_stream'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("endpoint", ["chat", "completion"])
+    @pytest.mark.parametrize("interval", ["1", "3600"])
+    @pytest.mark.parametrize("where", ["before_first_chunk", "mid_stream"])
+    async def test_disconnect_stops_the_stream_and_cleans_up(endpoint, interval, where):
+        """When the client disconnects while the stream is waiting, the stream's
+        own clean-up must run (this is what aborts the request in the engine), the
+        request must end, and nothing may be left running."""
+        before = asyncio.all_tasks()
+        if where == "before_first_chunk":
+            src = Source(sse("never"), gates=[0])
+        else:
+            src = Source(sse("a", "b"), hang_at_end=True)
+>       app, _ = make_app(["--sse-keep-alive-interval", interval], src.stream)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_sse_keepalive_idle_streams.py:443: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_sse_keepalive_idle_streams.py:68: in make_app
+    args = serve_parser().parse_args(cli)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/repo/vllm/utils/argparse_utils.py:429: in parse_args
+    return super().parse_args(processed_args, namespace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/argparse.py:1908: in parse_args
+    self.error(msg)
+/usr/local/lib/python3.12/argparse.py:2650: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlexibleArgumentParser(prog='__main__.py serve', usage=None, description=None, formatter_class=<class 'vllm.utils.argparse_utils.SortedHelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = '__main__.py serve: error: unrecognized arguments: --sse-keep-alive-interval\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/usr/local/lib/python3.12/argparse.py:2637: SystemExit
+=========================== short test summary info ============================
+FAILED test_sse_keepalive_idle_streams.py::test_option_default_and_valid_values[cli0-0]
+FAILED test_sse_keepalive_idle_streams.py::test_option_default_and_valid_values[cli1-0]
+FAILED test_sse_keepalive_idle_streams.py::test_option_default_and_valid_values[cli2-15]
+FAILED test_sse_keepalive_idle_streams.py::test_disabled_stream_is_unchanged_even_when_idle[cli1-chat]
+FAILED test_sse_keepalive_idle_streams.py::test_disabled_stream_is_unchanged_even_when_idle[cli1-completion]
+FAILED test_sse_keepalive_idle_streams.py::test_non_streaming_error_reply_is_unchanged[chat]
+FAILED test_sse_keepalive_idle_streams.py::test_non_streaming_error_reply_is_unchanged[completion]
+FAILED test_sse_keepalive_idle_streams.py::test_keep_alives_repeat_before_first_chunk[chat]
+FAILED test_sse_keepalive_idle_streams.py::test_keep_alives_repeat_before_first_chunk[completion]
+FAILED test_sse_keepalive_idle_streams.py::test_keep_alives_between_chunks_lose_and_reorder_nothing[chat]
+FAILED test_sse_keepalive_idle_streams.py::test_keep_alives_between_chunks_lose_and_reorder_nothing[completion]
+FAILED test_sse_keepalive_idle_streams.py::test_no_keep_alive_while_chunks_keep_coming[chat]
+FAILED test_sse_keepalive_idle_streams.py::test_no_keep_alive_while_chunks_keep_coming[completion]
+FAILED test_sse_keepalive_idle_streams.py::test_fast_and_empty_streams_end_at_once[chat]
+FAILED test_sse_keepalive_idle_streams.py::test_fast_and_empty_streams_end_at_once[completion]
+FAILED test_sse_keepalive_idle_streams.py::test_stream_error_surfaces_as_without_keep_alive[chat]
+FAILED test_sse_keepalive_idle_streams.py::test_stream_error_surfaces_as_without_keep_alive[completion]
+FAILED test_sse_keepalive_idle_streams.py::test_disconnect_stops_the_stream_and_cleans_up[before_first_chunk-1-chat]
+FAILED test_sse_keepalive_idle_streams.py::test_disconnect_stops_the_stream_and_cleans_up[before_first_chunk-1-completion]
+FAILED test_sse_keepalive_idle_streams.py::test_disconnect_stops_the_stream_and_cleans_up[before_first_chunk-3600-chat]
+FAILED test_sse_keepalive_idle_streams.py::test_disconnect_stops_the_stream_and_cleans_up[before_first_chunk-3600-completion]
+FAILED test_sse_keepalive_idle_streams.py::test_disconnect_stops_the_stream_and_cleans_up[mid_stream-1-chat]
+FAILED test_sse_keepalive_idle_streams.py::test_disconnect_stops_the_stream_and_cleans_up[mid_stream-1-completion]
+FAILED test_sse_keepalive_idle_streams.py::test_disconnect_stops_the_stream_and_cleans_up[mid_stream-3600-chat]
+FAILED test_sse_keepalive_idle_streams.py::test_disconnect_stops_the_stream_and_cleans_up[mid_stream-3600-completion]
+25 failed, 8 passed in 17.41s

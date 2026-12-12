@@ -1,0 +1,1434 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF...                                       [100%]
+=================================== FAILURES ===================================
+____________ test_parsed_deltas_role_once_and_flush_on_final_output ____________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_parsed_deltas_role_once_and_flush_on_final_output(tokenizer_dir):
+        """Held-back text is released on the final engine output even when that
+        output has no new token ids. The role is sent on the first chunk only."""
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out([10], "a"),
+                _out([11], "~"),
+                _out([], "b", finish_reason="stop"),
+            ],
+        )
+        serving = _serving(engine)
+    
+>       events = await _stream(serving, _request())
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:381: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x1528268b32c0>
+request = GenerateRequest(request_id='a4f6fbf88e83bb35', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+________________ test_parser_sees_every_engine_output_in_order _________________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_parser_sees_every_engine_output_in_order(tokenizer_dir):
+        """Once a choice has produced tokens, later engine outputs for it reach
+        the parser even when they carry text but no token ids."""
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out([10, 11], "ab"),
+                _out([], "c"),
+                _out([12], "d", finish_reason="length"),
+            ],
+        )
+        serving = _serving(engine)
+    
+>       events = await _stream(serving, _request())
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:410: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x152826a6c920>
+request = GenerateRequest(request_id='8c50d3805aaa5879', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+___________ test_abort_without_tokens_sends_one_chunk_with_role_only ___________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_abort_without_tokens_sends_one_chunk_with_role_only(tokenizer_dir):
+        engine = _engine_yielding(tokenizer_dir, [_out([], finish_reason="abort")])
+        serving = _serving(engine)
+    
+>       events = await _stream(serving, _request())
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:425: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x15282689b8f0>
+request = GenerateRequest(request_id='9c03e3a48841d2aa', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+______________________ test_reasoning_and_content_deltas _______________________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_reasoning_and_content_deltas(tokenizer_dir):
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out([10], "R:think"),
+                _out([11], "answer", finish_reason="stop"),
+            ],
+        )
+        serving = _serving(engine)
+    
+>       choices = _choices(await _stream(serving, _request()))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:444: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x1528263eb320>
+request = GenerateRequest(request_id='a841c50312d26b0a', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+___________ test_hidden_reasoning_hides_token_ids_logprobs_and_mask ____________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_hidden_reasoning_hides_token_ids_logprobs_and_mask(tokenizer_dir):
+        """With a parser and include_reasoning=false, token ids, logprobs and the
+        sampling mask are withheld on every chunk (they would reveal the hidden
+        reasoning), exactly as the non-streaming derender mode does."""
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out(
+                    [10],
+                    "a",
+                    logprobs=[{10: Logprob(logprob=-0.1)}],
+                    sampling_mask=SamplingMask(token_ids=[[10, 11]]),
+                ),
+                _out(
+                    [11],
+                    "b",
+                    finish_reason="stop",
+                    logprobs=[{11: Logprob(logprob=-0.2)}],
+                    sampling_mask=SamplingMask(token_ids=[[11, 12]]),
+                ),
+            ],
+        )
+        serving = _serving(engine)
+        request = _request(
+            ParseContext(include_reasoning=False),
+            sampling_params=SamplingParams(max_tokens=10, logprobs=1),
+        )
+    
+>       choices = _choices(await _stream(serving, request))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:482: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x152826488d70>
+request = GenerateRequest(request_id='ba5bc5c7f4cca61c', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+_________________ test_chunk_with_nothing_to_show_is_not_sent __________________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_chunk_with_nothing_to_show_is_not_sent(tokenizer_dir):
+        """Hidden reasoning + the parser holding text back: such an engine output
+        has no delta, no visible token ids, no logprobs and no finish reason, so
+        no chunk is sent for it."""
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out([10], "a"),
+                _out([11], "~x"),
+                _out([12], "y"),
+                _out([13], "z", finish_reason="stop"),
+            ],
+        )
+        serving = _serving(engine)
+    
+        choices = _choices(
+>           await _stream(serving, _request(ParseContext(include_reasoning=False)))
+        )
+
+test_generate_derender_stream.py:512: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x152826402720>
+request = GenerateRequest(request_id='a2473948fc94122e', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+______ test_role_goes_on_first_sent_chunk_even_if_first_output_is_dropped ______
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_role_goes_on_first_sent_chunk_even_if_first_output_is_dropped(
+        tokenizer_dir,
+    ):
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out([10], "~x"),
+                _out([11], "y", finish_reason="stop"),
+            ],
+        )
+        serving = _serving(engine)
+    
+        choices = _choices(
+>           await _stream(serving, _request(ParseContext(include_reasoning=False)))
+        )
+
+test_generate_derender_stream.py:537: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x1528264ac050>
+request = GenerateRequest(request_id='b3badc894a18d5da', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+__________________ test_two_choices_are_parsed_independently ___________________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_two_choices_are_parsed_independently(tokenizer_dir):
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out([10], "~a", index=0),
+                _out([20], "x", index=1),
+                _out([11], "b", index=0, finish_reason="stop"),
+                _out([21], "y", index=1, finish_reason="stop"),
+            ],
+        )
+        serving = _serving(engine)
+    
+>       choices = _choices(await _stream(serving, _request(n=2)))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:556: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x152826489070>
+request = GenerateRequest(request_id='bc3672c61c2ae10b', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+______________ test_server_without_parser_streams_text_as_content ______________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_server_without_parser_streams_text_as_content(tokenizer_dir):
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out([10], "a~"),
+                _out([11], "b", finish_reason="stop"),
+            ],
+        )
+        serving = _serving(engine, parser_cls=None)
+    
+>       choices = _choices(await _stream(serving, _request()))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:580: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x1528263d1430>
+request = GenerateRequest(request_id='8b5446e6d6d36db5', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+______________ test_server_without_parser_needs_no_parse_context _______________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_server_without_parser_needs_no_parse_context(tokenizer_dir):
+        engine = _engine_yielding(tokenizer_dir, [_out([10], "hi", finish_reason="stop")])
+        serving = _serving(engine, parser_cls=None)
+        request = _request()
+        request.parse_context = None
+    
+>       choices = _choices(await _stream(serving, request))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:597: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x152826513bc0>
+request = GenerateRequest(request_id='a3a50d79ee4023dc', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...=None, stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+_________________ test_parser_gets_history_tool_call_count[1] __________________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0', n = 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("n", [1, 2])
+    async def test_parser_gets_history_tool_call_count(tokenizer_dir, n):
+        """Tool call ids continue after the calls already in the conversation:
+        every choice's parser is given `parse_context.history_tool_call_cnt`."""
+        outputs = [_out([10 + i], "T:get_weather", index=i) for i in range(n)]
+        outputs += [_out([], "", index=i, finish_reason="stop") for i in range(n)]
+        engine = _engine_yielding(tokenizer_dir, outputs)
+        serving = _serving(engine)
+        context = ParseContext(
+            tools=[{"type": "function", "function": {"name": "get_weather"}}],
+            tool_choice="required",
+            history_tool_call_cnt=3,
+        )
+    
+>       choices = _choices(await _stream(serving, _request(context, n=n)))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:617: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x1528265a7b30>
+request = GenerateRequest(request_id='83434740c1d4dfbf', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=3), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+_________________ test_parser_gets_history_tool_call_count[2] __________________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0', n = 2
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("n", [1, 2])
+    async def test_parser_gets_history_tool_call_count(tokenizer_dir, n):
+        """Tool call ids continue after the calls already in the conversation:
+        every choice's parser is given `parse_context.history_tool_call_cnt`."""
+        outputs = [_out([10 + i], "T:get_weather", index=i) for i in range(n)]
+        outputs += [_out([], "", index=i, finish_reason="stop") for i in range(n)]
+        engine = _engine_yielding(tokenizer_dir, outputs)
+        serving = _serving(engine)
+        context = ParseContext(
+            tools=[{"type": "function", "function": {"name": "get_weather"}}],
+            tool_choice="required",
+            history_tool_call_cnt=3,
+        )
+    
+>       choices = _choices(await _stream(serving, _request(context, n=n)))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:617: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x1528264ace60>
+request = GenerateRequest(request_id='b47737dbb08aa9d1', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=3), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+___________ test_finish_reason_and_tool_choice_follow_chat[required] ___________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+tool_choice = 'required', engine_finish = 'stop', expected_finish = 'tool_calls'
+expect_calls = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("tool_choice", "engine_finish", "expected_finish", "expect_calls"),
+        [
+            ("required", "stop", "tool_calls", True),
+            ("required", "length", "length", True),
+            ("none", "stop", "stop", False),
+            (
+                {"type": "function", "function": {"name": "get_weather"}},
+                "stop",
+                "stop",
+                True,
+            ),
+        ],
+        ids=["required", "required-length", "none", "named"],
+    )
+    async def test_finish_reason_and_tool_choice_follow_chat(
+        tokenizer_dir, tool_choice, engine_finish, expected_finish, expect_calls
+    ):
+        """Same rules as /v1/chat/completions streaming: `tool_calls` finish
+        reason when tool calls were streamed (not for a named tool, not on a
+        length cut); tool calls are dropped with tool_choice="none"."""
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out([10], "T:get_weather"),
+                _out([11], "", finish_reason=engine_finish),
+            ],
+        )
+        serving = _serving(engine)
+        context = ParseContext(
+            tools=[{"type": "function", "function": {"name": "get_weather"}}],
+            tool_choice=tool_choice,
+        )
+    
+>       choices = _choices(await _stream(serving, _request(context)))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:666: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x1528264bab10>
+request = GenerateRequest(request_id='b9575177a5155008', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+_______ test_finish_reason_and_tool_choice_follow_chat[required-length] ________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+tool_choice = 'required', engine_finish = 'length', expected_finish = 'length'
+expect_calls = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("tool_choice", "engine_finish", "expected_finish", "expect_calls"),
+        [
+            ("required", "stop", "tool_calls", True),
+            ("required", "length", "length", True),
+            ("none", "stop", "stop", False),
+            (
+                {"type": "function", "function": {"name": "get_weather"}},
+                "stop",
+                "stop",
+                True,
+            ),
+        ],
+        ids=["required", "required-length", "none", "named"],
+    )
+    async def test_finish_reason_and_tool_choice_follow_chat(
+        tokenizer_dir, tool_choice, engine_finish, expected_finish, expect_calls
+    ):
+        """Same rules as /v1/chat/completions streaming: `tool_calls` finish
+        reason when tool calls were streamed (not for a named tool, not on a
+        length cut); tool calls are dropped with tool_choice="none"."""
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out([10], "T:get_weather"),
+                _out([11], "", finish_reason=engine_finish),
+            ],
+        )
+        serving = _serving(engine)
+        context = ParseContext(
+            tools=[{"type": "function", "function": {"name": "get_weather"}}],
+            tool_choice=tool_choice,
+        )
+    
+>       choices = _choices(await _stream(serving, _request(context)))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:666: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x1528265a74a0>
+request = GenerateRequest(request_id='b8bc2365af2076d6', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+_____________ test_finish_reason_and_tool_choice_follow_chat[none] _____________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+tool_choice = 'none', engine_finish = 'stop', expected_finish = 'stop'
+expect_calls = False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("tool_choice", "engine_finish", "expected_finish", "expect_calls"),
+        [
+            ("required", "stop", "tool_calls", True),
+            ("required", "length", "length", True),
+            ("none", "stop", "stop", False),
+            (
+                {"type": "function", "function": {"name": "get_weather"}},
+                "stop",
+                "stop",
+                True,
+            ),
+        ],
+        ids=["required", "required-length", "none", "named"],
+    )
+    async def test_finish_reason_and_tool_choice_follow_chat(
+        tokenizer_dir, tool_choice, engine_finish, expected_finish, expect_calls
+    ):
+        """Same rules as /v1/chat/completions streaming: `tool_calls` finish
+        reason when tool calls were streamed (not for a named tool, not on a
+        length cut); tool calls are dropped with tool_choice="none"."""
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out([10], "T:get_weather"),
+                _out([11], "", finish_reason=engine_finish),
+            ],
+        )
+        serving = _serving(engine)
+        context = ParseContext(
+            tools=[{"type": "function", "function": {"name": "get_weather"}}],
+            tool_choice=tool_choice,
+        )
+    
+>       choices = _choices(await _stream(serving, _request(context)))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:666: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x15282689a570>
+request = GenerateRequest(request_id='bfc43d5151398e62', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+____________ test_finish_reason_and_tool_choice_follow_chat[named] _____________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+tool_choice = {'type': 'function', 'function': {'name': 'get_weather'}}
+engine_finish = 'stop', expected_finish = 'stop', expect_calls = True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("tool_choice", "engine_finish", "expected_finish", "expect_calls"),
+        [
+            ("required", "stop", "tool_calls", True),
+            ("required", "length", "length", True),
+            ("none", "stop", "stop", False),
+            (
+                {"type": "function", "function": {"name": "get_weather"}},
+                "stop",
+                "stop",
+                True,
+            ),
+        ],
+        ids=["required", "required-length", "none", "named"],
+    )
+    async def test_finish_reason_and_tool_choice_follow_chat(
+        tokenizer_dir, tool_choice, engine_finish, expected_finish, expect_calls
+    ):
+        """Same rules as /v1/chat/completions streaming: `tool_calls` finish
+        reason when tool calls were streamed (not for a named tool, not on a
+        length cut); tool calls are dropped with tool_choice="none"."""
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out([10], "T:get_weather"),
+                _out([11], "", finish_reason=engine_finish),
+            ],
+        )
+        serving = _serving(engine)
+        context = ParseContext(
+            tools=[{"type": "function", "function": {"name": "get_weather"}}],
+            tool_choice=tool_choice,
+        )
+    
+>       choices = _choices(await _stream(serving, _request(context)))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:666: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x152826400560>
+request = GenerateRequest(request_id='bdc3b1c3dde5dbcb', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+____ test_invalid_request_is_rejected_before_generating[named-tool-missing] ____
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+parser_cls = <class 'test_generate_derender_stream.ScriptParser'>
+parse_context = ParseContext(tools=None, tool_choice=ChatCompletionNamedToolChoiceParam(function=ChatCompletionNamedFunction(name='mis..., type='function'), parallel_tool_calls=True, include_reasoning=True, chat_template_kwargs={}, history_tool_call_cnt=0)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("parser_cls", "parse_context"),
+        [
+            pytest.param(
+                ScriptParser,
+                ParseContext(
+                    tool_choice={"type": "function", "function": {"name": "missing"}}
+                ),
+                id="named-tool-missing",
+            ),
+            pytest.param(RejectingParser, ParseContext(), id="parser-rejects"),
+            pytest.param(ScriptParser, None, id="no-parse-context"),
+        ],
+    )
+    async def test_invalid_request_is_rejected_before_generating(
+        tokenizer_dir, parser_cls, parse_context
+    ):
+        engine = _engine_yielding(tokenizer_dir, [_out([10], "a", finish_reason="stop")])
+        serving = _serving(engine, parser_cls=parser_cls)
+        request = _request(parse_context)
+        request.parse_context = parse_context
+    
+        response = await serving.serve_tokens(request)
+    
+        assert isinstance(response, ErrorResponse)
+        assert response.error.code == 400
+        # The refusal must be about this request, not about streaming as such.
+>       assert "does not support stream" not in response.error.message
+E       AssertionError: assert 'does not support stream' not in 'output_mode...stream=true.'
+E         
+E         'does not support stream' is contained here:
+E           output_mode='derender' does not support stream=true.
+
+test_generate_derender_stream.py:704: AssertionError
+______ test_invalid_request_is_rejected_before_generating[parser-rejects] ______
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+parser_cls = <class 'test_generate_derender_stream.RejectingParser'>
+parse_context = ParseContext(tools=None, tool_choice='none', parallel_tool_calls=True, include_reasoning=True, chat_template_kwargs={}, history_tool_call_cnt=0)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("parser_cls", "parse_context"),
+        [
+            pytest.param(
+                ScriptParser,
+                ParseContext(
+                    tool_choice={"type": "function", "function": {"name": "missing"}}
+                ),
+                id="named-tool-missing",
+            ),
+            pytest.param(RejectingParser, ParseContext(), id="parser-rejects"),
+            pytest.param(ScriptParser, None, id="no-parse-context"),
+        ],
+    )
+    async def test_invalid_request_is_rejected_before_generating(
+        tokenizer_dir, parser_cls, parse_context
+    ):
+        engine = _engine_yielding(tokenizer_dir, [_out([10], "a", finish_reason="stop")])
+        serving = _serving(engine, parser_cls=parser_cls)
+        request = _request(parse_context)
+        request.parse_context = parse_context
+    
+        response = await serving.serve_tokens(request)
+    
+        assert isinstance(response, ErrorResponse)
+        assert response.error.code == 400
+        # The refusal must be about this request, not about streaming as such.
+>       assert "does not support stream" not in response.error.message
+E       AssertionError: assert 'does not support stream' not in 'output_mode...stream=true.'
+E         
+E         'does not support stream' is contained here:
+E           output_mode='derender' does not support stream=true.
+
+test_generate_derender_stream.py:704: AssertionError
+_____ test_invalid_request_is_rejected_before_generating[no-parse-context] _____
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+parser_cls = <class 'test_generate_derender_stream.ScriptParser'>
+parse_context = None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("parser_cls", "parse_context"),
+        [
+            pytest.param(
+                ScriptParser,
+                ParseContext(
+                    tool_choice={"type": "function", "function": {"name": "missing"}}
+                ),
+                id="named-tool-missing",
+            ),
+            pytest.param(RejectingParser, ParseContext(), id="parser-rejects"),
+            pytest.param(ScriptParser, None, id="no-parse-context"),
+        ],
+    )
+    async def test_invalid_request_is_rejected_before_generating(
+        tokenizer_dir, parser_cls, parse_context
+    ):
+        engine = _engine_yielding(tokenizer_dir, [_out([10], "a", finish_reason="stop")])
+        serving = _serving(engine, parser_cls=parser_cls)
+        request = _request(parse_context)
+        request.parse_context = parse_context
+    
+        response = await serving.serve_tokens(request)
+    
+        assert isinstance(response, ErrorResponse)
+        assert response.error.code == 400
+        # The refusal must be about this request, not about streaming as such.
+>       assert "does not support stream" not in response.error.message
+E       AssertionError: assert 'does not support stream' not in 'output_mode...stream=true.'
+E         
+E         'does not support stream' is contained here:
+E           output_mode='derender' does not support stream=true.
+
+test_generate_derender_stream.py:704: AssertionError
+___________________ test_parser_failure_mid_stream[stop-ok] ____________________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+stop_error = None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "stop_error", [None, RuntimeError("engine dead")], ids=["stop-ok", "stop-fails"]
+    )
+    async def test_parser_failure_mid_stream(tokenizer_dir, stop_error):
+        """A parser error in the middle of a stream: the client gets an error
+        event and [DONE] at once, and the engine request is stopped. Stopping may
+        be slow or may itself fail; neither may delay or break the stream."""
+        engine = _mock_engine(tokenizer_dir)
+        release = asyncio.Event()
+        closed = asyncio.Event()
+        generators = []  # keep the generator alive so only an explicit stop counts
+    
+        async def gen():
+            try:
+                yield _out([10], "a")
+                yield _out([11], "b")
+                yield _out([12], "c", finish_reason="stop")
+            except GeneratorExit:
+                await release.wait()
+                closed.set()
+                if stop_error is not None:
+                    raise stop_error from None
+                raise
+    
+        def mock_generate(*args, **kwargs):
+            g = gen()
+            generators.append(g)
+            return g
+    
+        async def mock_abort(*args, **kwargs):
+            await release.wait()
+            closed.set()
+            if stop_error is not None:
+                raise stop_error
+    
+        engine.generate = MagicMock(side_effect=mock_generate)
+        engine.abort = AsyncMock(side_effect=mock_abort)
+        serving = _serving(engine, parser_cls=RaisingParser)
+    
+        unhandled: list[dict] = []
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(lambda _loop, context: unhandled.append(context))
+    
+        response = await serving.serve_tokens(_request())
+>       assert not isinstance(response, ErrorResponse), response
+E       AssertionError: ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400))
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:753: AssertionError
+__________________ test_parser_failure_mid_stream[stop-fails] __________________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+stop_error = RuntimeError('engine dead')
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "stop_error", [None, RuntimeError("engine dead")], ids=["stop-ok", "stop-fails"]
+    )
+    async def test_parser_failure_mid_stream(tokenizer_dir, stop_error):
+        """A parser error in the middle of a stream: the client gets an error
+        event and [DONE] at once, and the engine request is stopped. Stopping may
+        be slow or may itself fail; neither may delay or break the stream."""
+        engine = _mock_engine(tokenizer_dir)
+        release = asyncio.Event()
+        closed = asyncio.Event()
+        generators = []  # keep the generator alive so only an explicit stop counts
+    
+        async def gen():
+            try:
+                yield _out([10], "a")
+                yield _out([11], "b")
+                yield _out([12], "c", finish_reason="stop")
+            except GeneratorExit:
+                await release.wait()
+                closed.set()
+                if stop_error is not None:
+                    raise stop_error from None
+                raise
+    
+        def mock_generate(*args, **kwargs):
+            g = gen()
+            generators.append(g)
+            return g
+    
+        async def mock_abort(*args, **kwargs):
+            await release.wait()
+            closed.set()
+            if stop_error is not None:
+                raise stop_error
+    
+        engine.generate = MagicMock(side_effect=mock_generate)
+        engine.abort = AsyncMock(side_effect=mock_abort)
+        serving = _serving(engine, parser_cls=RaisingParser)
+    
+        unhandled: list[dict] = []
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(lambda _loop, context: unhandled.append(context))
+    
+        response = await serving.serve_tokens(_request())
+>       assert not isinstance(response, ErrorResponse), response
+E       AssertionError: ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400))
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:753: AssertionError
+_______________ test_delta_has_no_null_keys_and_chunk_validates ________________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_delta_has_no_null_keys_and_chunk_validates(tokenizer_dir):
+        engine = _engine_yielding(tokenizer_dir, [_out([10], "a", finish_reason="stop")])
+        serving = _serving(engine)
+    
+        response = await serving.serve_tokens(_request())
+>       chunks = await asyncio.wait_for(_collect(response), timeout=20)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:786: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.12/asyncio/tasks.py:520: in wait_for
+    return await fut
+           ^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400))
+
+    async def _collect(response) -> list[str]:
+>       return [chunk async for chunk in response]
+                                         ^^^^^^^^
+E       TypeError: 'async for' requires an object with __aiter__ method, got ErrorResponse
+
+test_generate_derender_stream.py:356: TypeError
+_______________ test_stream_chunk_union_accepts_derender_chunks ________________
+
+    def test_stream_chunk_union_accepts_derender_chunks():
+        adapter = TypeAdapter(GenerateStreamResponse)
+        chunk = {
+            "output_mode": "derender",
+            "choices": [{"index": 0, "delta": {"content": "hi"}}],
+        }
+>       parsed = adapter.validate_python(chunk)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:809: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = TypeAdapter(Annotated[Union[Annotated[GenerateTokensStreamResponse, Tag], Annotated[GenerateTextStreamResponse, Tag]], Discriminator])
+object = {'output_mode': 'derender', 'choices': [{'index': 0, 'delta': {'content': 'hi'}}]}
+strict = None, extra = None, from_attributes = None, context = None
+experimental_allow_partial = False, by_alias = None, by_name = None
+
+    def validate_python(
+        self,
+        object: Any,
+        /,
+        *,
+        strict: bool | None = None,
+        extra: ExtraValues | None = None,
+        from_attributes: bool | None = None,
+        context: Any | None = None,
+        experimental_allow_partial: bool | Literal['off', 'on', 'trailing-strings'] = False,
+        by_alias: bool | None = None,
+        by_name: bool | None = None,
+    ) -> T:
+        """Validate a Python object against the model.
+    
+        A [`ValidationError`][pydantic_core.ValidationError] reports the rejected locations and values.
+        If you record validations with [Logfire](../integrations/logfire.md), the complete object and trace
+        context are retained alongside the error — `TypeAdapter` validations are captured the same way as
+        model validations (see [Troubleshooting validation errors](../errors/troubleshooting.md)).
+    
+        Args:
+            object: The Python object to validate against the model.
+            strict: Whether to strictly check types.
+            extra: Whether to ignore, allow, or forbid extra data during model validation.
+                See the [`extra` configuration value][pydantic.ConfigDict.extra] for details.
+            from_attributes: Whether to extract data from object attributes.
+            context: Additional context to pass to the validator.
+            experimental_allow_partial: **Experimental** whether to enable
+                [partial validation](../concepts/experimental.md#partial-validation), e.g. to process streams.
+                * False / 'off': Default behavior, no partial validation.
+                * True / 'on': Enable partial validation.
+                * 'trailing-strings': Enable partial validation and allow trailing strings in the input.
+            by_alias: Whether to use the field's alias when validating against the provided input data.
+            by_name: Whether to use the field's name when validating against the provided input data.
+    
+        !!! note
+            When using `TypeAdapter` with a Pydantic `dataclass`, the use of the `from_attributes`
+            argument is not supported.
+    
+        Returns:
+            The validated object.
+        """
+        if by_alias is False and by_name is not True:
+            raise PydanticUserError(
+                'At least one of `by_alias` or `by_name` must be set to True.',
+                code='validate-by-alias-and-name-false',
+            )
+    
+>       return self.validator.validate_python(
+            object,
+            strict=strict,
+            extra=extra,
+            from_attributes=from_attributes,
+            context=context,
+            allow_partial=experimental_allow_partial,
+            by_alias=by_alias,
+            by_name=by_name,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 1 validation error for tagged-union[GenerateTokensStreamResponse,GenerateTextStreamResponse]
+E         Input tag 'derender' found using output_mode_or_tokens() does not match any of the expected tags: 'tokens', 'text' [type=union_tag_invalid, input_value={'output_mode': 'derender...a': {'content': 'hi'}}]}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.14/v/union_tag_invalid
+
+/opt/venv/lib/python3.12/site-packages/pydantic/type_adapter.py:410: ValidationError
+______________________________ test_usage_chunks _______________________________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_usage_chunks(tokenizer_dir):
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out([10], "a"),
+                _out([11, 12], "b", finish_reason="stop"),
+            ],
+        )
+        serving = _serving(engine)
+        request = _request(
+            stream_options=StreamOptions(include_usage=True, continuous_usage_stats=True)
+        )
+    
+>       events = await _stream(serving, request)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:838: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x15282641e810>
+request = GenerateRequest(request_id='97b6d23011fafe87', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...sage=True, continuous_usage_stats=True), cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+__________________ test_prompt_token_ids_on_first_chunk_only ___________________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_prompt_token_ids_on_first_chunk_only(tokenizer_dir):
+        engine = _engine_yielding(
+            tokenizer_dir,
+            [
+                _out([10], "a"),
+                _out([11], "b", finish_reason="stop"),
+            ],
+        )
+        serving = _serving(engine)
+    
+>       events = await _stream(serving, _request(return_token_ids=True))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:860: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x152826440470>
+request = GenerateRequest(request_id='b76bfb714e79010e', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+____________ test_logprobs_have_decoded_tokens_and_chat_cut[plain] _____________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+parser_cls = None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("parser_cls", [None, ScriptParser], ids=["plain", "parser"])
+    async def test_logprobs_have_decoded_tokens_and_chat_cut(tokenizer_dir, parser_cls):
+        """Logprobs use the chat shape (decoded token strings and bytes) and keep
+        the first `logprobs` candidates per position, as chat completions does."""
+        engine = _engine_yielding(tokenizer_dir, _logprob_outputs())
+        serving = _serving(engine, parser_cls=parser_cls)
+        request = _request(sampling_params=SamplingParams(max_tokens=10, logprobs=2))
+    
+>       choices = _choices(await _stream(serving, request))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:908: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x152826acaf00>
+request = GenerateRequest(request_id='980ebbebef745cd7', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+____________ test_logprobs_have_decoded_tokens_and_chat_cut[parser] ____________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+parser_cls = <class 'test_generate_derender_stream.ScriptParser'>
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("parser_cls", [None, ScriptParser], ids=["plain", "parser"])
+    async def test_logprobs_have_decoded_tokens_and_chat_cut(tokenizer_dir, parser_cls):
+        """Logprobs use the chat shape (decoded token strings and bytes) and keep
+        the first `logprobs` candidates per position, as chat completions does."""
+        engine = _engine_yielding(tokenizer_dir, _logprob_outputs())
+        serving = _serving(engine, parser_cls=parser_cls)
+        request = _request(sampling_params=SamplingParams(max_tokens=10, logprobs=2))
+    
+>       choices = _choices(await _stream(serving, request))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:908: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x1528263d1f70>
+request = GenerateRequest(request_id='a490b5e639ae50f1', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+_____________ test_stream_logprobs_match_non_stream_derender[top1] _____________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+sampling_kwargs = {'logprobs': 1}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "sampling_kwargs",
+        [dict(logprobs=1), dict(logprobs=3), dict(logprobs=0)],
+        ids=["top1", "top3", "top0"],
+    )
+    async def test_stream_logprobs_match_non_stream_derender(tokenizer_dir, sampling_kwargs):
+        """The streamed logprob entries, put together, equal what the existing
+        non-streaming derender mode returns for the same engine output."""
+        stream_outputs = _logprob_outputs()
+>       events = await _stream(
+            _serving(_engine_yielding(tokenizer_dir, stream_outputs), parser_cls=None),
+            _request(sampling_params=SamplingParams(max_tokens=10, **sampling_kwargs)),
+        )
+
+test_generate_derender_stream.py:933: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x152826428fe0>
+request = GenerateRequest(request_id='a66b9289554980cb', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+_____________ test_stream_logprobs_match_non_stream_derender[top3] _____________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+sampling_kwargs = {'logprobs': 3}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "sampling_kwargs",
+        [dict(logprobs=1), dict(logprobs=3), dict(logprobs=0)],
+        ids=["top1", "top3", "top0"],
+    )
+    async def test_stream_logprobs_match_non_stream_derender(tokenizer_dir, sampling_kwargs):
+        """The streamed logprob entries, put together, equal what the existing
+        non-streaming derender mode returns for the same engine output."""
+        stream_outputs = _logprob_outputs()
+>       events = await _stream(
+            _serving(_engine_yielding(tokenizer_dir, stream_outputs), parser_cls=None),
+            _request(sampling_params=SamplingParams(max_tokens=10, **sampling_kwargs)),
+        )
+
+test_generate_derender_stream.py:933: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x1528264162d0>
+request = GenerateRequest(request_id='9048c7a9808b91e1', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+_____________ test_stream_logprobs_match_non_stream_derender[top0] _____________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+sampling_kwargs = {'logprobs': 0}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "sampling_kwargs",
+        [dict(logprobs=1), dict(logprobs=3), dict(logprobs=0)],
+        ids=["top1", "top3", "top0"],
+    )
+    async def test_stream_logprobs_match_non_stream_derender(tokenizer_dir, sampling_kwargs):
+        """The streamed logprob entries, put together, equal what the existing
+        non-streaming derender mode returns for the same engine output."""
+        stream_outputs = _logprob_outputs()
+>       events = await _stream(
+            _serving(_engine_yielding(tokenizer_dir, stream_outputs), parser_cls=None),
+            _request(sampling_params=SamplingParams(max_tokens=10, **sampling_kwargs)),
+        )
+
+test_generate_derender_stream.py:933: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x15282634b5c0>
+request = GenerateRequest(request_id='be0806421c70f532', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+________________ test_no_logprobs_requested_means_null_logprobs ________________
+
+tokenizer_dir = '/tmp/pytest-of-user/pytest-0/tiny_tokenizer0'
+
+    @pytest.mark.asyncio
+    async def test_no_logprobs_requested_means_null_logprobs(tokenizer_dir):
+        engine = _engine_yielding(tokenizer_dir, [_out([10], "a", finish_reason="stop")])
+        serving = _serving(engine)
+    
+>       choices = _choices(await _stream(serving, _request()))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generate_derender_stream.py:964: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+serving = <vllm.entrypoints.scale_out.token_in_token_out.serving.ServingTokens object at 0x15282642b290>
+request = GenerateRequest(request_id='95336056939c37e3', token_ids=[1, 2, 3], token_offsets=None, features=None, content_parts=N...nt=0), stream=True, stream_options=None, cache_salt=None, priority=0, kv_transfer_params=None, ec_transfer_params=None)
+
+    async def _stream(serving: ServingTokens, request: GenerateRequest) -> list[Any]:
+        """Run a streaming request and return the parsed events.
+    
+        Fails the test (instead of raising some unrelated error) when the handler
+        answers with an error object rather than a stream."""
+        response = await serving.serve_tokens(request)
+>       assert not isinstance(response, ErrorResponse), (
+            f"expected a stream, got an error: {response.error.message}"
+        )
+E       AssertionError: expected a stream, got an error: output_mode='derender' does not support stream=true.
+E       assert not True
+E        +  where True = isinstance(ErrorResponse(error=ErrorInfo(message="output_mode='derender' does not support stream=true.", type='BadRequestError', param=None, code=400)), ErrorResponse)
+
+test_generate_derender_stream.py:342: AssertionError
+=========================== short test summary info ============================
+FAILED test_generate_derender_stream.py::test_parsed_deltas_role_once_and_flush_on_final_output
+FAILED test_generate_derender_stream.py::test_parser_sees_every_engine_output_in_order
+FAILED test_generate_derender_stream.py::test_abort_without_tokens_sends_one_chunk_with_role_only
+FAILED test_generate_derender_stream.py::test_reasoning_and_content_deltas - ...
+FAILED test_generate_derender_stream.py::test_hidden_reasoning_hides_token_ids_logprobs_and_mask
+FAILED test_generate_derender_stream.py::test_chunk_with_nothing_to_show_is_not_sent
+FAILED test_generate_derender_stream.py::test_role_goes_on_first_sent_chunk_even_if_first_output_is_dropped
+FAILED test_generate_derender_stream.py::test_two_choices_are_parsed_independently
+FAILED test_generate_derender_stream.py::test_server_without_parser_streams_text_as_content
+FAILED test_generate_derender_stream.py::test_server_without_parser_needs_no_parse_context
+FAILED test_generate_derender_stream.py::test_parser_gets_history_tool_call_count[1]
+FAILED test_generate_derender_stream.py::test_parser_gets_history_tool_call_count[2]
+FAILED test_generate_derender_stream.py::test_finish_reason_and_tool_choice_follow_chat[required]
+FAILED test_generate_derender_stream.py::test_finish_reason_and_tool_choice_follow_chat[required-length]
+FAILED test_generate_derender_stream.py::test_finish_reason_and_tool_choice_follow_chat[none]
+FAILED test_generate_derender_stream.py::test_finish_reason_and_tool_choice_follow_chat[named]
+FAILED test_generate_derender_stream.py::test_invalid_request_is_rejected_before_generating[named-tool-missing]
+FAILED test_generate_derender_stream.py::test_invalid_request_is_rejected_before_generating[parser-rejects]
+FAILED test_generate_derender_stream.py::test_invalid_request_is_rejected_before_generating[no-parse-context]
+FAILED test_generate_derender_stream.py::test_parser_failure_mid_stream[stop-ok]
+FAILED test_generate_derender_stream.py::test_parser_failure_mid_stream[stop-fails]
+FAILED test_generate_derender_stream.py::test_delta_has_no_null_keys_and_chunk_validates
+FAILED test_generate_derender_stream.py::test_stream_chunk_union_accepts_derender_chunks
+FAILED test_generate_derender_stream.py::test_usage_chunks - AssertionError: ...
+FAILED test_generate_derender_stream.py::test_prompt_token_ids_on_first_chunk_only
+FAILED test_generate_derender_stream.py::test_logprobs_have_decoded_tokens_and_chat_cut[plain]
+FAILED test_generate_derender_stream.py::test_logprobs_have_decoded_tokens_and_chat_cut[parser]
+FAILED test_generate_derender_stream.py::test_stream_logprobs_match_non_stream_derender[top1]
+FAILED test_generate_derender_stream.py::test_stream_logprobs_match_non_stream_derender[top3]
+FAILED test_generate_derender_stream.py::test_stream_logprobs_match_non_stream_derender[top0]
+FAILED test_generate_derender_stream.py::test_no_logprobs_requested_means_null_logprobs
+31 failed, 3 passed in 17.53s

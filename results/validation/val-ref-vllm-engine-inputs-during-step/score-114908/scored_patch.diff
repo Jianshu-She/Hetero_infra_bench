@@ -1,0 +1,214 @@
+diff --git a/vllm/distributed/device_communicators/shm_broadcast.py b/vllm/distributed/device_communicators/shm_broadcast.py
+index 1c007b2cd2..a59d777fcf 100644
+--- a/vllm/distributed/device_communicators/shm_broadcast.py
++++ b/vllm/distributed/device_communicators/shm_broadcast.py
+@@ -56,6 +56,7 @@ if envs.VLLM_USE_SPINLOOP_EXT:
+             "spinloop extension could not be loaded, disabling VLLM_USE_SPINLOOP_EXT!"
+         )
+ SPINLOOP_TIMEOUT_SECONDS = 0.1
++REMOTE_READABLE_WAIT_MS = 1
+ 
+ if TYPE_CHECKING:
+     from _typeshed import SizedBuffer
+@@ -845,11 +846,8 @@ class MessageQueue:
+     ) -> bool:
+         """Wait for the current block to be readable by this reader."""
+ 
+-        def check_readable():
+-            memory_fence()
+-            read_flag = metadata_buffer[self.local_reader_rank + 1]
+-            written_flag = metadata_buffer[0]
+-            return not (not written_flag or read_flag)
++        def check_readable() -> bool:
++            return self._is_readable(metadata_buffer)
+ 
+         if SPINLOOP_EXT_ENABLED and not check_readable():
+             spinloop(
+@@ -878,6 +876,27 @@ class MessageQueue:
+             logger.info(LONG_WAIT_TIME_LOG_MSG, VLLM_RINGBUFFER_WARNING_INTERVAL)
+         return False
+ 
++    def _is_readable(self, metadata_buffer) -> bool:
++        """Whether the current block is written and not yet read by this reader."""
++        memory_fence()
++        read_flag = metadata_buffer[self.local_reader_rank + 1]
++        written_flag = metadata_buffer[0]
++        return bool(written_flag) and not read_flag
++
++    def readable(self) -> bool:
++        """Check whether a message is ready to be dequeued, without consuming it.
++        A local reader doesn't wait; a remote reader waits up to
++        REMOTE_READABLE_WAIT_MS for a message to arrive.
++        Raises RuntimeError if the queue has been shut down."""
++        if self.shutting_down:
++            raise RuntimeError("cancelled")
++        if self._is_local_reader:
++            with self.buffer.get_metadata(self.current_idx) as metadata_buffer:
++                return self._is_readable(metadata_buffer)
++        if self._is_remote_reader:
++            return bool(self.remote_socket.poll(timeout=REMOTE_READABLE_WAIT_MS))
++        raise RuntimeError("Only readers can check readability")
++
+     @contextmanager
+     def acquire_read(
+         self,
+diff --git a/vllm/v1/engine/core.py b/vllm/v1/engine/core.py
+index 028f2b7b44..f077b66bfb 100644
+--- a/vllm/v1/engine/core.py
++++ b/vllm/v1/engine/core.py
+@@ -32,6 +32,7 @@ from vllm.distributed import (
+ from vllm.distributed.ec_transfer.ec_connector.encoder_output_width import (
+     measure_encoder_output_widths,
+ )
++from vllm.distributed.utils import sched_yield
+ from vllm.envs import enable_envs_cache
+ from vllm.exceptions import VLLMValidationError
+ from vllm.logger import configure_logging, init_logger
+@@ -723,7 +724,7 @@ class EngineCore:
+             self.capture_iteration_details(scheduler_output) as iteration_details,
+             self.log_error_detail(scheduler_output),
+         ):
+-            model_output = future.result()
++            model_output = self._wait_for_output(future)
+             if model_output is None:
+                 model_output = self.model_executor.sample_tokens(grammar_output)
+ 
+@@ -738,6 +739,10 @@ class EngineCore:
+ 
+         return engine_core_outputs, scheduler_output.total_num_scheduled_tokens > 0
+ 
++    def _wait_for_output(self, future: Future[Any]) -> Any:
++        """Block until a step's model output is ready."""
++        return future.result()
++
+     def post_step(self, model_executed: bool) -> None:
+         # When using async scheduling we can't get draft token ids in advance,
+         # so we update draft token ids in the worker process and don't
+@@ -822,7 +827,7 @@ class EngineCore:
+             self.capture_iteration_details(scheduler_output) as iteration_details,
+             self.log_error_detail(scheduler_output),
+         ):
+-            model_output = future.result()
++            model_output = self._wait_for_output(future)
+             if model_output is None:
+                 # None from sample_tokens() implies that the original execute_model()
+                 # call failed - raise that exception.
+@@ -1278,6 +1283,19 @@ class EngineShutdownState(IntEnum):
+     SHUTTING_DOWN = 2
+ 
+ 
++# Input types that EngineCoreProc handles while waiting for a step's output.
++# Others are deferred until the step completes.
++_INPUTS_HANDLED_DURING_STEP = (
++    EngineCoreRequestType.ADD,
++    EngineCoreRequestType.ABORT,
++    EngineCoreRequestType.EXECUTOR_FAILED,
++    EngineCoreRequestType.WAKEUP,
++)
++# While waiting for a step's output, how long to busy-poll for new inputs
++# before falling back to a blocking wait for the output.
++_INPUT_SPIN_DURATION_S = 1.0
++
++
+ class EngineCoreProc(EngineCore):
+     """ZMQ-wrapper for running EngineCore in background process."""
+ 
+@@ -1299,6 +1317,9 @@ class EngineCoreProc(EngineCore):
+     ):
+         self.input_queue = queue.Queue[tuple[EngineCoreRequestType, Any]]()
+         self.output_queue = queue.Queue[tuple[int, EngineCoreOutputs] | bytes]()
++        # Inputs taken from input_queue while waiting for a step's output that
++        # must not be handled until the step completes (see _wait_for_output).
++        self._deferred_inputs = deque[tuple[EngineCoreRequestType, Any]]()
+ 
+         executor_fail_callback = lambda: self.input_queue.put_nowait(
+             (EngineCoreRequestType.EXECUTOR_FAILED, b"")
+@@ -1769,6 +1790,10 @@ class EngineCoreProc(EngineCore):
+ 
+     def _process_input_queue(self):
+         """Exits when an engine step needs to be performed."""
++        # Inputs deferred during the last step precede anything still queued.
++        while self._deferred_inputs:
++            self._handle_client_request(*self._deferred_inputs.popleft())
++
+         waited = False
+         while not self.has_work() and self.is_running():
+             # Notify callbacks waiting for engine to become idle.
+@@ -1871,6 +1896,30 @@ class EngineCoreProc(EngineCore):
+ 
+         return True
+ 
++    def _wait_for_output(self, future: Future[Any]) -> Any:
++        """Wait for a step's model output, meanwhile handling new requests and
++        aborts as they arrive."""
++        poll: Callable[[], bool] | None = getattr(future, "poll", None)
++        if poll is not None:
++            pending_inputs = self.input_queue.queue
++            spin_deadline = time.monotonic() + _INPUT_SPIN_DURATION_S
++            while not self._deferred_inputs and not poll():
++                if pending_inputs:
++                    req = self.input_queue.get_nowait()
++                    # Some kinds of request must wait until the step completes.
++                    if req[0] in _INPUTS_HANDLED_DURING_STEP:
++                        self._handle_client_request(*req)
++                    else:
++                        self._deferred_inputs.append(req)
++                elif time.monotonic() < spin_deadline:
++                    sched_yield()
++                else:
++                    # Long-running step: stop busy-looping and block until the
++                    # output arrives. Later inputs are handled after the step.
++                    break
++
++        return future.result()
++
+     def _handle_client_request(
+         self, request_type: EngineCoreRequestType, request: Any
+     ) -> None:
+diff --git a/vllm/v1/executor/multiproc_executor.py b/vllm/v1/executor/multiproc_executor.py
+index 515e330712..66131e02fb 100644
+--- a/vllm/v1/executor/multiproc_executor.py
++++ b/vllm/v1/executor/multiproc_executor.py
+@@ -95,10 +95,14 @@ class FutureWrapper(Future):
+         futures_queue: deque["FutureWrapper"],
+         get_response: Callable[[], Any],
+         aggregate: Callable = lambda x: x,
++        response_ready: Callable[[], bool] | None = None,
+     ):
+         self.futures_queue = futures_queue
+         self.get_response = get_response
+         self.aggregate = aggregate
++        # Check, waiting at most briefly, for whether get_response() can return
++        # without waiting. If None, poll() treats the response as ready (and blocks).
++        self.response_ready = response_ready
+         super().__init__()
+         self.futures_queue.appendleft(self)
+ 
+@@ -112,6 +116,15 @@ class FutureWrapper(Future):
+             future._wait_for_response()
+         return super().result()
+ 
++    def poll(self) -> bool:
++        while not self.done():
++            future = self.futures_queue[-1]
++            if future.response_ready is not None and not future.response_ready():
++                return False
++            self.futures_queue.pop()
++            future._wait_for_response()
++        return True
++
+     def _wait_for_response(self):
+         try:
+             response = self.aggregate(self.get_response())
+@@ -550,7 +563,10 @@ class MultiprocExecutor(Executor):
+             return responses[0] if output_rank is not None else responses
+ 
+         future = FutureWrapper(
+-            self.futures_queue, get_response=get_response, aggregate=aggregate
++            self.futures_queue,
++            get_response=get_response,
++            aggregate=aggregate,
++            response_ready=lambda: all(mq.readable() for mq in response_mqs),
+         )
+ 
+         return future if non_block else future.result()

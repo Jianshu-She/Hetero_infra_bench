@@ -1,0 +1,1 @@
+{"task":"vllm-custom-tool-stream-decode-cost","run":"val-base-vllm-custom-tool-stream-decode-cost","exit_code":1,"reward":0,"summary":"8 failed, 27 passed in 64.60s (0:01:04)"}

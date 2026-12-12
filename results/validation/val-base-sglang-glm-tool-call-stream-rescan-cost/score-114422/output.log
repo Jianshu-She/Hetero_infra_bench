@@ -1,0 +1,1219 @@
+.......................................................................................................................................................
+[work] glm4_newline/long_string_only piece=1: count(N=3000)=4763150 count(N=12000)=73041650 pieces=12085 stream_len=12085
+F
+[work] glm4_newline/long_string_only piece=4: count(N=3000)=1196547 count(N=12000)=18283047 pieces=3022 stream_len=12085
+F
+[work] glm4_newline/long_string_only piece=16: count(N=3000)=302583 count(N=12000)=4590375 pieces=756 stream_len=12085
+F
+[work] glm4_newline/long_string_second_arg piece=1: count(N=3000)=4934420 count(N=12000)=73707920 pieces=12140 stream_len=12140
+F
+[work] glm4_newline/long_string_second_arg piece=4: count(N=3000)=1237113 count(N=12000)=18440613 pieces=3035 stream_len=12140
+F
+[work] glm4_newline/long_string_second_arg piece=16: count(N=3000)=315141 count(N=12000)=4626821 pieces=759 stream_len=12140
+F
+[work] glm4_newline/long_string_in_second_call piece=1: count(N=3000)=4919683 count(N=12000)=73639183 pieces=12224 stream_len=12224
+F
+[work] glm4_newline/long_string_in_second_call piece=4: count(N=3000)=1233539 count(N=12000)=18423539 pieces=3056 stream_len=12224
+F
+[work] glm4_newline/long_string_in_second_call piece=16: count(N=3000)=313553 count(N=12000)=4619613 pieces=764 stream_len=12224
+F
+[work] glm4_newline/long_object piece=1: count(N=3000)=4637448 count(N=12000)=72546948 pieces=12044 stream_len=12044
+F
+[work] glm4_newline/long_object piece=4: count(N=3000)=1162765 count(N=12000)=18150265 pieces=3011 stream_len=12044
+F
+[work] glm4_newline/long_object piece=16: count(N=3000)=296377 count(N=12000)=4554105 pieces=753 stream_len=12044
+F
+[work] glm4_newline/text_then_long_string piece=1: count(N=3000)=4915589 count(N=12000)=73635089 pieces=12155 stream_len=12155
+F
+[work] glm4_newline/text_then_long_string piece=4: count(N=3000)=1233966 count(N=12000)=18428466 pieces=3039 stream_len=12155
+F
+[work] glm4_newline/text_then_long_string piece=16: count(N=3000)=315134 count(N=12000)=4626814 pieces=760 stream_len=12155
+F
+[work] glm4_escaped/long_string_only piece=1: count(N=3000)=4772414 count(N=12000)=73077914 pieces=12088 stream_len=12088
+F
+[work] glm4_escaped/long_string_only piece=4: count(N=3000)=1196553 count(N=12000)=18283053 pieces=3022 stream_len=12088
+F
+[work] glm4_escaped/long_string_only piece=16: count(N=3000)=302589 count(N=12000)=4590381 pieces=756 stream_len=12088
+F
+[work] glm4_escaped/long_string_second_arg piece=1: count(N=3000)=4950140 count(N=12000)=73768640 pieces=12145 stream_len=12145
+F
+[work] glm4_escaped/long_string_second_arg piece=4: count(N=3000)=1243407 count(N=12000)=18464907 pieces=3037 stream_len=12145
+F
+[work] glm4_escaped/long_string_second_arg piece=16: count(N=3000)=315151 count(N=12000)=4638975 pieces=760 stream_len=12145
+F
+[work] glm4_escaped/long_string_in_second_call piece=1: count(N=3000)=4935652 count(N=12000)=73700152 pieces=12232 stream_len=12232
+F
+[work] glm4_escaped/long_string_in_second_call piece=4: count(N=3000)=1237574 count(N=12000)=18438824 pieces=3058 stream_len=12232
+F
+[work] glm4_escaped/long_string_in_second_call piece=16: count(N=3000)=312981 count(N=12000)=4629486 pieces=765 stream_len=12232
+F
+[work] glm4_escaped/long_object piece=1: count(N=3000)=4652688 count(N=12000)=72607188 pieces=12049 stream_len=12049
+F
+[work] glm4_escaped/long_object piece=4: count(N=3000)=1168867 count(N=12000)=18174367 pieces=3013 stream_len=12049
+F
+[work] glm4_escaped/long_object piece=16: count(N=3000)=296387 count(N=12000)=4566163 pieces=754 stream_len=12049
+F
+[work] glm4_escaped/text_then_long_string piece=1: count(N=3000)=4931279 count(N=12000)=73695779 pieces=12160 stream_len=12160
+F
+[work] glm4_escaped/text_then_long_string piece=4: count(N=3000)=1237112 count(N=12000)=18440612 pieces=3040 stream_len=12160
+F
+[work] glm4_escaped/text_then_long_string piece=16: count(N=3000)=315144 count(N=12000)=4626824 pieces=760 stream_len=12160
+F
+[work] glm47/long_string_only piece=1: count(N=3000)=4753897 count(N=12000)=73005397 pieces=12082 stream_len=12082
+F
+[work] glm47/long_string_only piece=4: count(N=3000)=1193459 count(N=12000)=18270959 pieces=3021 stream_len=12082
+F
+[work] glm47/long_string_only piece=16: count(N=3000)=302579 count(N=12000)=4590371 pieces=756 stream_len=12082
+F
+[work] glm47/long_string_second_arg piece=1: count(N=3000)=4918727 count(N=12000)=73647227 pieces=12135 stream_len=12135
+F
+[work] glm47/long_string_second_arg piece=4: count(N=3000)=1233969 count(N=12000)=18428469 pieces=3034 stream_len=12135
+F
+[work] glm47/long_string_second_arg piece=16: count(N=3000)=311997 count(N=12000)=4626813 pieces=759 stream_len=12135
+F
+[work] glm47/long_string_in_second_call piece=1: count(N=3000)=4903752 count(N=12000)=73578252 pieces=12216 stream_len=12216
+F
+[work] glm47/long_string_in_second_call piece=4: count(N=3000)=1229529 count(N=12000)=18408279 pieces=3054 stream_len=12216
+F
+[work] glm47/long_string_in_second_call piece=16: count(N=3000)=311000 count(N=12000)=4621875 pieces=764 stream_len=12216
+F
+[work] glm47/long_object piece=1: count(N=3000)=4622235 count(N=12000)=72486735 pieces=12039 stream_len=12039
+F
+[work] glm47/long_object piece=4: count(N=3000)=1159717 count(N=12000)=18138217 pieces=3010 stream_len=12039
+F
+[work] glm47/long_object piece=16: count(N=3000)=293329 count(N=12000)=4554097 pieces=753 stream_len=12039
+F
+[work] glm47/text_then_long_string piece=1: count(N=3000)=4899926 count(N=12000)=73574426 pieces=12150 stream_len=12150
+F
+[work] glm47/text_then_long_string piece=4: count(N=3000)=1230045 count(N=12000)=18413295 pieces=3038 stream_len=12150
+F
+[work] glm47/text_then_long_string piece=16: count(N=3000)=311010 count(N=12000)=4623011 pieces=760 stream_len=12150
+F..
+=================================== FAILURES ===================================
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_only-piece1] _
+
+fmt = 'glm4_newline', scenario = 'long_string_only', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 73041650 characters were handed to regular-expression calls while streaming a 12085-character tool call in 12085 pieces; the budget is 870120
+E       assert 73041650 <= 870120
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_only-piece4] _
+
+fmt = 'glm4_newline', scenario = 'long_string_only', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18283047 characters were handed to regular-expression calls while streaming a 12085-character tool call in 3022 pieces; the budget is 290088
+E       assert 18283047 <= 290088
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_only-piece16] _
+
+fmt = 'glm4_newline', scenario = 'long_string_only', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4590375 characters were handed to regular-expression calls while streaming a 12085-character tool call in 756 pieces; the budget is 145064
+E       assert 4590375 <= 145064
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_second_arg-piece1] _
+
+fmt = 'glm4_newline', scenario = 'long_string_second_arg', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 73707920 characters were handed to regular-expression calls while streaming a 12140-character tool call in 12140 pieces; the budget is 874080
+E       assert 73707920 <= 874080
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_second_arg-piece4] _
+
+fmt = 'glm4_newline', scenario = 'long_string_second_arg', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18440613 characters were handed to regular-expression calls while streaming a 12140-character tool call in 3035 pieces; the budget is 291360
+E       assert 18440613 <= 291360
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_second_arg-piece16] _
+
+fmt = 'glm4_newline', scenario = 'long_string_second_arg', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4626821 characters were handed to regular-expression calls while streaming a 12140-character tool call in 759 pieces; the budget is 145696
+E       assert 4626821 <= 145696
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_in_second_call-piece1] _
+
+fmt = 'glm4_newline', scenario = 'long_string_in_second_call', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 73639183 characters were handed to regular-expression calls while streaming a 12224-character tool call in 12224 pieces; the budget is 880128
+E       assert 73639183 <= 880128
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_in_second_call-piece4] _
+
+fmt = 'glm4_newline', scenario = 'long_string_in_second_call', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18423539 characters were handed to regular-expression calls while streaming a 12224-character tool call in 3056 pieces; the budget is 293376
+E       assert 18423539 <= 293376
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_in_second_call-piece16] _
+
+fmt = 'glm4_newline', scenario = 'long_string_in_second_call', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4619613 characters were handed to regular-expression calls while streaming a 12224-character tool call in 764 pieces; the budget is 146688
+E       assert 4619613 <= 146688
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_object-piece1] _
+
+fmt = 'glm4_newline', scenario = 'long_object', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 72546948 characters were handed to regular-expression calls while streaming a 12044-character tool call in 12044 pieces; the budget is 867168
+E       assert 72546948 <= 867168
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_object-piece4] _
+
+fmt = 'glm4_newline', scenario = 'long_object', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18150265 characters were handed to regular-expression calls while streaming a 12044-character tool call in 3011 pieces; the budget is 289056
+E       assert 18150265 <= 289056
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_object-piece16] _
+
+fmt = 'glm4_newline', scenario = 'long_object', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4554105 characters were handed to regular-expression calls while streaming a 12044-character tool call in 753 pieces; the budget is 144544
+E       assert 4554105 <= 144544
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-text_then_long_string-piece1] _
+
+fmt = 'glm4_newline', scenario = 'text_then_long_string', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 73635089 characters were handed to regular-expression calls while streaming a 12155-character tool call in 12155 pieces; the budget is 875160
+E       assert 73635089 <= 875160
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-text_then_long_string-piece4] _
+
+fmt = 'glm4_newline', scenario = 'text_then_long_string', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18428466 characters were handed to regular-expression calls while streaming a 12155-character tool call in 3039 pieces; the budget is 291736
+E       assert 18428466 <= 291736
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-text_then_long_string-piece16] _
+
+fmt = 'glm4_newline', scenario = 'text_then_long_string', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4626814 characters were handed to regular-expression calls while streaming a 12155-character tool call in 760 pieces; the budget is 145880
+E       assert 4626814 <= 145880
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_only-piece1] _
+
+fmt = 'glm4_escaped', scenario = 'long_string_only', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 73077914 characters were handed to regular-expression calls while streaming a 12088-character tool call in 12088 pieces; the budget is 870336
+E       assert 73077914 <= 870336
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_only-piece4] _
+
+fmt = 'glm4_escaped', scenario = 'long_string_only', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18283053 characters were handed to regular-expression calls while streaming a 12088-character tool call in 3022 pieces; the budget is 290112
+E       assert 18283053 <= 290112
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_only-piece16] _
+
+fmt = 'glm4_escaped', scenario = 'long_string_only', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4590381 characters were handed to regular-expression calls while streaming a 12088-character tool call in 756 pieces; the budget is 145088
+E       assert 4590381 <= 145088
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_second_arg-piece1] _
+
+fmt = 'glm4_escaped', scenario = 'long_string_second_arg', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 73768640 characters were handed to regular-expression calls while streaming a 12145-character tool call in 12145 pieces; the budget is 874440
+E       assert 73768640 <= 874440
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_second_arg-piece4] _
+
+fmt = 'glm4_escaped', scenario = 'long_string_second_arg', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18464907 characters were handed to regular-expression calls while streaming a 12145-character tool call in 3037 pieces; the budget is 291528
+E       assert 18464907 <= 291528
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_second_arg-piece16] _
+
+fmt = 'glm4_escaped', scenario = 'long_string_second_arg', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4638975 characters were handed to regular-expression calls while streaming a 12145-character tool call in 760 pieces; the budget is 145800
+E       assert 4638975 <= 145800
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_in_second_call-piece1] _
+
+fmt = 'glm4_escaped', scenario = 'long_string_in_second_call', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 73700152 characters were handed to regular-expression calls while streaming a 12232-character tool call in 12232 pieces; the budget is 880704
+E       assert 73700152 <= 880704
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_in_second_call-piece4] _
+
+fmt = 'glm4_escaped', scenario = 'long_string_in_second_call', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18438824 characters were handed to regular-expression calls while streaming a 12232-character tool call in 3058 pieces; the budget is 293568
+E       assert 18438824 <= 293568
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_in_second_call-piece16] _
+
+fmt = 'glm4_escaped', scenario = 'long_string_in_second_call', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4629486 characters were handed to regular-expression calls while streaming a 12232-character tool call in 765 pieces; the budget is 146816
+E       assert 4629486 <= 146816
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_object-piece1] _
+
+fmt = 'glm4_escaped', scenario = 'long_object', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 72607188 characters were handed to regular-expression calls while streaming a 12049-character tool call in 12049 pieces; the budget is 867528
+E       assert 72607188 <= 867528
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_object-piece4] _
+
+fmt = 'glm4_escaped', scenario = 'long_object', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18174367 characters were handed to regular-expression calls while streaming a 12049-character tool call in 3013 pieces; the budget is 289224
+E       assert 18174367 <= 289224
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_object-piece16] _
+
+fmt = 'glm4_escaped', scenario = 'long_object', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4566163 characters were handed to regular-expression calls while streaming a 12049-character tool call in 754 pieces; the budget is 144648
+E       assert 4566163 <= 144648
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-text_then_long_string-piece1] _
+
+fmt = 'glm4_escaped', scenario = 'text_then_long_string', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 73695779 characters were handed to regular-expression calls while streaming a 12160-character tool call in 12160 pieces; the budget is 875520
+E       assert 73695779 <= 875520
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-text_then_long_string-piece4] _
+
+fmt = 'glm4_escaped', scenario = 'text_then_long_string', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18440612 characters were handed to regular-expression calls while streaming a 12160-character tool call in 3040 pieces; the budget is 291840
+E       assert 18440612 <= 291840
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-text_then_long_string-piece16] _
+
+fmt = 'glm4_escaped', scenario = 'text_then_long_string', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4626824 characters were handed to regular-expression calls while streaming a 12160-character tool call in 760 pieces; the budget is 145920
+E       assert 4626824 <= 145920
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_only-piece1] _
+
+fmt = 'glm47', scenario = 'long_string_only', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 73005397 characters were handed to regular-expression calls while streaming a 12082-character tool call in 12082 pieces; the budget is 869904
+E       assert 73005397 <= 869904
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_only-piece4] _
+
+fmt = 'glm47', scenario = 'long_string_only', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18270959 characters were handed to regular-expression calls while streaming a 12082-character tool call in 3021 pieces; the budget is 290000
+E       assert 18270959 <= 290000
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_only-piece16] _
+
+fmt = 'glm47', scenario = 'long_string_only', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4590371 characters were handed to regular-expression calls while streaming a 12082-character tool call in 756 pieces; the budget is 145040
+E       assert 4590371 <= 145040
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_second_arg-piece1] _
+
+fmt = 'glm47', scenario = 'long_string_second_arg', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 73647227 characters were handed to regular-expression calls while streaming a 12135-character tool call in 12135 pieces; the budget is 873720
+E       assert 73647227 <= 873720
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_second_arg-piece4] _
+
+fmt = 'glm47', scenario = 'long_string_second_arg', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18428469 characters were handed to regular-expression calls while streaming a 12135-character tool call in 3034 pieces; the budget is 291256
+E       assert 18428469 <= 291256
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_second_arg-piece16] _
+
+fmt = 'glm47', scenario = 'long_string_second_arg', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4626813 characters were handed to regular-expression calls while streaming a 12135-character tool call in 759 pieces; the budget is 145656
+E       assert 4626813 <= 145656
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_in_second_call-piece1] _
+
+fmt = 'glm47', scenario = 'long_string_in_second_call', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 73578252 characters were handed to regular-expression calls while streaming a 12216-character tool call in 12216 pieces; the budget is 879552
+E       assert 73578252 <= 879552
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_in_second_call-piece4] _
+
+fmt = 'glm47', scenario = 'long_string_in_second_call', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18408279 characters were handed to regular-expression calls while streaming a 12216-character tool call in 3054 pieces; the budget is 293184
+E       assert 18408279 <= 293184
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_in_second_call-piece16] _
+
+fmt = 'glm47', scenario = 'long_string_in_second_call', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4621875 characters were handed to regular-expression calls while streaming a 12216-character tool call in 764 pieces; the budget is 146624
+E       assert 4621875 <= 146624
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-long_object-piece1] _
+
+fmt = 'glm47', scenario = 'long_object', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 72486735 characters were handed to regular-expression calls while streaming a 12039-character tool call in 12039 pieces; the budget is 866808
+E       assert 72486735 <= 866808
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-long_object-piece4] _
+
+fmt = 'glm47', scenario = 'long_object', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18138217 characters were handed to regular-expression calls while streaming a 12039-character tool call in 3010 pieces; the budget is 288952
+E       assert 18138217 <= 288952
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-long_object-piece16] _
+
+fmt = 'glm47', scenario = 'long_object', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4554097 characters were handed to regular-expression calls while streaming a 12039-character tool call in 753 pieces; the budget is 144504
+E       assert 4554097 <= 144504
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-text_then_long_string-piece1] _
+
+fmt = 'glm47', scenario = 'text_then_long_string', size = 1
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 73574426 characters were handed to regular-expression calls while streaming a 12150-character tool call in 12150 pieces; the budget is 874800
+E       assert 73574426 <= 874800
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-text_then_long_string-piece4] _
+
+fmt = 'glm47', scenario = 'text_then_long_string', size = 4
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 18413295 characters were handed to regular-expression calls while streaming a 12150-character tool call in 3038 pieces; the budget is 291632
+E       assert 18413295 <= 291632
+
+test_glm_stream_work.py:73: AssertionError
+_ test_regex_input_grows_in_proportion_to_argument_length[glm47-text_then_long_string-piece16] _
+
+fmt = 'glm47', scenario = 'text_then_long_string', size = 16
+
+    @pytest.mark.parametrize(
+        "fmt,scenario,size", CASES, ids=[f"{f}-{s}-piece{p}" for f, s, p in CASES]
+    )
+    def test_regex_input_grows_in_proportion_to_argument_length(fmt, scenario, size):
+        small, _, _ = _measure(fmt, scenario, N_SMALL, size)
+        large, pieces, length = _measure(fmt, scenario, N_LARGE, size)
+        print(
+            f"\n[work] {fmt}/{scenario} piece={size}: count(N={N_SMALL})={small} "
+            f"count(N={N_LARGE})={large} pieces={pieces} stream_len={length}"
+        )
+        budget = BUDGET_PER_PIECE * pieces + BUDGET_PER_CHAR * length
+>       assert large <= budget, (
+            f"{large} characters were handed to regular-expression calls while "
+            f"streaming a {length}-character tool call in {pieces} pieces; "
+            f"the budget is {budget}"
+        )
+E       AssertionError: 4623011 characters were handed to regular-expression calls while streaming a 12150-character tool call in 760 pieces; the budget is 145840
+E       assert 4623011 <= 145840
+
+test_glm_stream_work.py:73: AssertionError
+=========================== short test summary info ============================
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_only-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_only-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_only-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_second_arg-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_second_arg-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_second_arg-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_in_second_call-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_in_second_call-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_string_in_second_call-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_object-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_object-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-long_object-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-text_then_long_string-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-text_then_long_string-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_newline-text_then_long_string-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_only-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_only-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_only-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_second_arg-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_second_arg-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_second_arg-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_in_second_call-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_in_second_call-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_string_in_second_call-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_object-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_object-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-long_object-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-text_then_long_string-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-text_then_long_string-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm4_escaped-text_then_long_string-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_only-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_only-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_only-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_second_arg-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_second_arg-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_second_arg-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_in_second_call-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_in_second_call-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-long_string_in_second_call-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-long_object-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-long_object-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-long_object-piece16]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-text_then_long_string-piece1]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-text_then_long_string-piece4]
+FAILED test_glm_stream_work.py::test_regex_input_grows_in_proportion_to_argument_length[glm47-text_then_long_string-piece16]
+45 failed, 153 passed in 53.42s

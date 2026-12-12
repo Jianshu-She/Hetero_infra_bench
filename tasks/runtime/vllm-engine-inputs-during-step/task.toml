@@ -1,0 +1,18 @@
+id = "vllm-engine-inputs-during-step"
+layer = "runtime"
+# The changed code is the engine core's main loop: what it does with the inputs
+# that reach it while it waits for the model output of the step in progress.
+# A small part of the change (a "can a message be read now?" check on the
+# shared-memory queue between engine and workers) borders the communication layer.
+secondary_layer = "communication and storage"
+kind = "implement"
+size = "multi-file"   # 3 source files, +92 / -8 lines
+source_repo = "https://github.com/vllm-project/vllm"
+source_change = "https://github.com/vllm-project/vllm/pull/65466"
+ai_assisted = "declared"   # checked in a local clone: the commit message carries a "Co-authored-by: Claude Opus 5.5" trailer
+review = "approved by Dao007forever and ivanium (contributors); the author is a maintainer; as recorded in docs/candidates/vllm_runtime.md, not re-checked here"
+base_commit = "56dc7b70ce535c8410b97fa39db3fd5eec379b30"
+fix_commit = "cbc77173edae0d9e48a5e9f17b8a3f08a3083964"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

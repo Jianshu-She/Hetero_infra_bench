@@ -1,0 +1,461 @@
+diff --git a/python/sglang/srt/entrypoints/openai/serving_chat.py b/python/sglang/srt/entrypoints/openai/serving_chat.py
+index 3a10d84754..0b8fa24fc2 100644
+--- a/python/sglang/srt/entrypoints/openai/serving_chat.py
++++ b/python/sglang/srt/entrypoints/openai/serving_chat.py
+@@ -3748,105 +3748,28 @@ class OpenAIServingChat(OpenAIServingBase):
+ 
+         parser = parser_dict[index]
+ 
+-        # Handle both FunctionCallParser and JsonArrayParser
++        # Handle both FunctionCallParser and JsonArrayParser. Each segment is
++        # sent text first, then calls; segments are in generation order.
+         if isinstance(parser, JsonArrayParser):
+-            result = parser.parse_streaming_increment(delta, effective_tools)
+-            normal_text, calls = result.normal_text, result.calls
++            results = parser.parse_streaming_segments(delta, effective_tools)
+             if flush:
+-                end = parser.finish(effective_tools)
+-                normal_text = (normal_text or "") + end.normal_text
+-                calls = list(calls) + end.calls
++                results.append(parser.finish(effective_tools))
++            segments = [(result.normal_text, result.calls) for result in results]
+         else:
+-            normal_text, calls = parser.parse_stream_chunk(delta)
++            segments = parser.parse_stream_segments(delta)
+             if flush:
+-                end_text, end_calls = parser.parse_stream_end()
+-                normal_text = (normal_text or "") + end_text
+-                calls = list(calls) + end_calls
++                segments.append(parser.parse_stream_end())
+ 
+-        # Yield normal text
+-        if normal_text:
+-            choice_data = ChatCompletionResponseStreamChoice(
+-                index=index,
+-                delta=DeltaMessage(content=normal_text),
+-                internal_content=wire.internal_content(
+-                    index, normal_text, kind="content"
+-                ),
+-                finish_reason=None,
+-            )
+-            chunk = ChatCompletionStreamResponse(
+-                id=wire.response_id(content["meta_info"]["id"]),
+-                created=created,
+-                choices=[choice_data],
+-                model=request.model,
+-            )
+-
+-            # Add usage stats if continuous_usage_stats is enabled
+-            if continuous_usage_stats:
+-                prompt_tokens = self._reported_prompt_tokens(content["meta_info"])
+-                completion_tokens = content["meta_info"].get("completion_tokens", 0)
+-                reasoning_tokens = content["meta_info"].get("reasoning_tokens", 0)
+-                chunk.usage = UsageProcessor.calculate_token_usage(
+-                    prompt_tokens=prompt_tokens,
+-                    completion_tokens=completion_tokens,
+-                    reasoning_tokens=reasoning_tokens,
+-                    cached_tokens=self._continuous_usage_cached_details(content),
+-                )
+-
+-            yield f"data: {chunk.model_dump_json(context=wire.serialization_context)}\n\n"
+-
+-        # Yield tool calls
+         history_tool_calls_cnt = self._get_history_tool_calls_cnt(request)
+-        for call_item in calls:
+-            # Mark that this choice has tool calls
+-            has_tool_calls[index] = True
+-
+-            call_internal = wire.internal_content(
+-                index, call_item.source_text, kind="tool"
+-            )
+-
+-            # Tool call ID should be generated only once per tool call
+-            if call_item.name:
+-                # First chunk: include ID and function name
+-                tool_call_id = self._process_tool_call_id(
+-                    call_item, history_tool_calls_cnt
+-                )
+-                function_name = call_item.name
+-            else:
+-                # Subsequent chunks: null ID and name for argument deltas
+-                tool_call_id = None
+-                function_name = None
+-
+-            tool_call = ToolCall(
+-                id=tool_call_id,
+-                index=call_item.tool_index,
+-                function=FunctionResponse(
+-                    name=function_name,
+-                    arguments=call_item.parameters,
+-                ),
+-            )
+-            tool_call_deltas = [tool_call]
+-            if wire.split_tool_call_opening and function_name is not None:
+-                tool_call_deltas = [
+-                    ToolCall(
+-                        id=tool_call_id,
+-                        index=call_item.tool_index,
+-                        function=FunctionResponse(name=function_name, arguments=""),
+-                    )
+-                ]
+-                if call_item.parameters:
+-                    tool_call_deltas.append(
+-                        ToolCall(
+-                            index=call_item.tool_index,
+-                            function=FunctionResponse(arguments=call_item.parameters),
+-                        )
+-                    )
+-
+-            for position, tool_call in enumerate(tool_call_deltas):
++        for normal_text, calls in segments:
++            # Yield normal text
++            if normal_text:
+                 choice_data = ChatCompletionResponseStreamChoice(
+                     index=index,
+-                    delta=DeltaMessage(tool_calls=[tool_call]),
+-                    # The tokens behind this call delta go out once.
+-                    internal_content=call_internal if position == 0 else None,
++                    delta=DeltaMessage(content=normal_text),
++                    internal_content=wire.internal_content(
++                        index, normal_text, kind="content"
++                    ),
+                     finish_reason=None,
+                 )
+                 chunk = ChatCompletionStreamResponse(
+@@ -3870,6 +3793,91 @@ class OpenAIServingChat(OpenAIServingBase):
+ 
+                 yield f"data: {chunk.model_dump_json(context=wire.serialization_context)}\n\n"
+ 
++            # Yield tool calls
++            for call_item in calls:
++                # Mark that this choice has tool calls
++                has_tool_calls[index] = True
++
++                call_internal = wire.internal_content(
++                    index, call_item.source_text, kind="tool"
++                )
++
++                # Tool call ID should be generated only once per tool call
++                if call_item.name:
++                    # First chunk: include ID and function name
++                    tool_call_id = self._process_tool_call_id(
++                        call_item, history_tool_calls_cnt
++                    )
++                    function_name = call_item.name
++                else:
++                    # Subsequent chunks: null ID and name for argument deltas
++                    tool_call_id = None
++                    function_name = None
++
++                tool_call = ToolCall(
++                    id=tool_call_id,
++                    index=call_item.tool_index,
++                    function=FunctionResponse(
++                        name=function_name,
++                        arguments=call_item.parameters,
++                    ),
++                )
++                tool_call_deltas = [tool_call]
++                if wire.split_tool_call_opening and function_name is not None:
++                    tool_call_deltas = [
++                        ToolCall(
++                            id=tool_call_id,
++                            index=call_item.tool_index,
++                            function=FunctionResponse(name=function_name, arguments=""),
++                        )
++                    ]
++                    if call_item.parameters:
++                        tool_call_deltas.append(
++                            ToolCall(
++                                index=call_item.tool_index,
++                                function=FunctionResponse(
++                                    arguments=call_item.parameters
++                                ),
++                            )
++                        )
++
++                for position, tool_call in enumerate(tool_call_deltas):
++                    choice_data = ChatCompletionResponseStreamChoice(
++                        index=index,
++                        delta=DeltaMessage(tool_calls=[tool_call]),
++                        # The tokens behind this call delta go out once.
++                        internal_content=call_internal if position == 0 else None,
++                        finish_reason=None,
++                    )
++                    chunk = ChatCompletionStreamResponse(
++                        id=wire.response_id(content["meta_info"]["id"]),
++                        created=created,
++                        choices=[choice_data],
++                        model=request.model,
++                    )
++
++                    # Add usage stats if continuous_usage_stats is enabled
++                    if continuous_usage_stats:
++                        prompt_tokens = self._reported_prompt_tokens(
++                            content["meta_info"]
++                        )
++                        completion_tokens = content["meta_info"].get(
++                            "completion_tokens", 0
++                        )
++                        reasoning_tokens = content["meta_info"].get(
++                            "reasoning_tokens", 0
++                        )
++                        chunk.usage = UsageProcessor.calculate_token_usage(
++                            prompt_tokens=prompt_tokens,
++                            completion_tokens=completion_tokens,
++                            reasoning_tokens=reasoning_tokens,
++                            cached_tokens=self._continuous_usage_cached_details(
++                                content
++                            ),
++                        )
++
++                    yield f"data: {chunk.model_dump_json(context=wire.serialization_context)}\n\n"
++
+     def _check_for_unstreamed_tool_args(
+         self,
+         parser: FunctionCallParser | JsonArrayParser,
+diff --git a/python/sglang/srt/entrypoints/openai/serving_responses.py b/python/sglang/srt/entrypoints/openai/serving_responses.py
+index 6890b067d5..ab520af679 100644
+--- a/python/sglang/srt/entrypoints/openai/serving_responses.py
++++ b/python/sglang/srt/entrypoints/openai/serving_responses.py
+@@ -1358,20 +1358,6 @@ class OpenAIServingResponses(OpenAIServingChat):
+     def _tool_parser_owns_format(parser: FunctionCallParser) -> bool:
+         return parser.owns_tool_format()
+ 
+-    @staticmethod
+-    def _drain_json_array(
+-        parser: JsonArrayParser, delta: str, tools: list[Tool]
+-    ) -> tuple[str, list[ToolCallItem]]:
+-        # Each call emits one name or one argument diff, so a chunk that holds
+-        # a whole call needs more calls; the stream may end with no more chunks.
+-        result = parser.parse_streaming_increment(delta, tools)
+-        normal_text, calls = result.normal_text or "", list(result.calls)
+-        while result.calls:
+-            result = parser.parse_streaming_increment("", tools)
+-            normal_text += result.normal_text or ""
+-            calls.extend(result.calls)
+-        return normal_text, calls
+-
+     def _uses_required_tool_json(
+         self, request: ResponsesRequest, chat_tools: list[Tool]
+     ) -> bool:
+@@ -2780,26 +2766,23 @@ class OpenAIServingResponses(OpenAIServingChat):
+                 if not delta and not flush and not token_calls:
+                     continue
+ 
++                # Each segment is (text, calls); segments are in generation
++                # order.
+                 if isinstance(tool_parser, JsonArrayParser):
+-                    normal_text, tool_calls = self._drain_json_array(
+-                        tool_parser, delta, chat_tools
+-                    )
++                    results = tool_parser.parse_streaming_segments(delta, chat_tools)
+                     if flush:
+-                        end = tool_parser.finish(chat_tools)
+-                        normal_text += end.normal_text
+-                        tool_calls = list(tool_calls) + end.calls
++                        results.append(tool_parser.finish(chat_tools))
++                    segments = [(r.normal_text, r.calls) for r in results]
+                 elif token_stream is not None:
+-                    normal_text, tool_calls = delta, token_calls
++                    segments = [(delta, token_calls)]
+                 elif tool_parser is not None and not self._answer_started(
+                     reasoning_parser_obj
+                 ):
+-                    normal_text, tool_calls = tool_parser.parse_stream_chunk(delta)
++                    segments = tool_parser.parse_stream_segments(delta)
+                     if flush:
+-                        end_text, end_calls = tool_parser.parse_stream_end()
+-                        normal_text = (normal_text or "") + end_text
+-                        tool_calls = list(tool_calls) + end_calls
++                        segments.append(tool_parser.parse_stream_end())
+                 else:
+-                    normal_text, tool_calls = delta, []
++                    segments = [(delta, [])]
+ 
+                 def _emit_tool_calls(calls):
+                     nonlocal current_output_index
+@@ -2972,22 +2955,23 @@ class OpenAIServingResponses(OpenAIServingChat):
+                         )
+ 
+                 # The parser's (text, calls) tuple is unordered, but positions
+-                # are recoverable: continuing arguments precede this delta's
++                # are recoverable: continuing arguments precede this segment's
+                 # text, a newly opened call follows it. Classify first --
+                 # emitting mutates tool_call_states.
+                 def _is_continuing(call):
+                     state = tool_call_states.get(call.tool_index)
+                     return state is not None and not state.get("done")
+ 
+-                continuing = [c for c in tool_calls if _is_continuing(c)]
+-                opening = [c for c in tool_calls if not _is_continuing(c)]
++                for normal_text, tool_calls in segments:
++                    continuing = [c for c in tool_calls if _is_continuing(c)]
++                    opening = [c for c in tool_calls if not _is_continuing(c)]
+ 
+-                for ev in _emit_tool_calls(continuing):
+-                    yield ev
+-                for ev in _emit_normal_text():
+-                    yield ev
+-                for ev in _emit_tool_calls(opening):
+-                    yield ev
++                    for ev in _emit_tool_calls(continuing):
++                        yield ev
++                    for ev in _emit_normal_text():
++                        yield ev
++                    for ev in _emit_tool_calls(opening):
++                        yield ev
+         except Exception as e:
+             logger.exception(
+                 "Error while streaming /v1/responses %s", request.request_id
+diff --git a/python/sglang/srt/function_call/base_format_detector.py b/python/sglang/srt/function_call/base_format_detector.py
+index 86d11be4f1..4fe9ff61dc 100644
+--- a/python/sglang/srt/function_call/base_format_detector.py
++++ b/python/sglang/srt/function_call/base_format_detector.py
+@@ -28,6 +28,9 @@ from sglang.srt.function_call.utils import (
+ 
+ logger = logging.getLogger(__name__)
+ 
++# A call takes a few steps; the bound only stops a detector that never idles.
++_MAX_STEPS_PER_CHUNK = 1024
++
+ 
+ class BaseFormatDetector(ABC):
+     """Base class providing two sets of interfaces: one-time and streaming incremental."""
+@@ -343,6 +346,46 @@ class BaseFormatDetector(ABC):
+             logger.error(f"Error in parse_streaming_increment: {e}")
+             return StreamingParseResult()
+ 
++    def parse_streaming_segments(
++        self, new_text: str, tools: List[Tool]
++    ) -> List[StreamingParseResult]:
++        """Parse a streamed chunk, stepping until a step makes no progress.
++
++        A step of parse_streaming_increment can emit as little as one name or
++        one argument diff, while a chunk can hold whole calls (batched
++        detokenization, stream_interval > 1, speculative decoding).
++
++        A result is sent text first, then calls, so text that follows calls
++        opens a new result; the results are in generation order.
++        """
++        results = [StreamingParseResult()]
++        for i in range(_MAX_STEPS_PER_CHUNK):
++            text = new_text if i == 0 else ""
++            held = self._buffer + text
++            step = self.parse_streaming_increment(text, tools)
++            if (
++                not step.calls
++                and self._buffer == held
++                and not (text and step.normal_text)
++            ):
++                # The step consumed nothing, so the next step would repeat it:
++                # send nothing, or resend the buffer as several detectors'
++                # error paths do. A detector that keeps its text outside
++                # _buffer must send it in one step.
++                break
++            if step.normal_text and results[-1].calls:
++                results.append(StreamingParseResult())
++            results[-1].normal_text += step.normal_text
++            results[-1].calls.extend(step.calls)
++        else:
++            logger.error(
++                "%s still makes progress after %d steps on one chunk; the rest "
++                "of the chunk waits for the next one",
++                type(self).__name__,
++                _MAX_STEPS_PER_CHUNK,
++            )
++        return results
++
+     @abstractmethod
+     def has_tool_call(self, text: str) -> bool:
+         """
+diff --git a/python/sglang/srt/function_call/function_call_parser.py b/python/sglang/srt/function_call/function_call_parser.py
+index fb55a4016a..253798059f 100644
+--- a/python/sglang/srt/function_call/function_call_parser.py
++++ b/python/sglang/srt/function_call/function_call_parser.py
+@@ -75,7 +75,7 @@ class FunctionCallParser:
+     Parser for function/tool calls in model outputs.
+ 
+     This class handles both streaming and non-streaming parsing of function calls using a detector.
+-    In streaming scenarios, each time new_text is received, it calls detector.parse_streaming_increment
++    In streaming scenarios, each time new_text is received, it calls detector.parse_streaming_segments
+     and returns the resulting normal_text and calls to the upper layer (or SSE).
+     """
+ 
+@@ -231,10 +231,28 @@ class FunctionCallParser:
+         else:
+             return full_text, []
+ 
++    def parse_stream_segments(
++        self, chunk_text: str
++    ) -> list[Tuple[str, list[ToolCallItem]]]:
++        """Parse a streamed chunk into (normal_text, calls) segments.
++
++        Each segment is sent text first, then calls; the segments are in
++        generation order.
++        """
++        if not self.tools and not self.detector.parses_without_tools():
++            return [(chunk_text, [])]
++        return [
++            (result.normal_text, result.calls)
++            for result in self.detector.parse_streaming_segments(chunk_text, self.tools)
++        ]
++
+     def parse_stream_chunk(self, chunk_text: str) -> Tuple[str, list[ToolCallItem]]:
+         """
+         Streaming incremental parsing of chunks of text as they arrive.
+ 
++        parse_stream_segments merged into one pair, for callers that do not
++        depend on the order of text and calls.
++
+         Args:
+             chunk_text: The new chunk of text to parse
+ 
+@@ -243,19 +261,11 @@ class FunctionCallParser:
+             - The normal text that should be displayed to the user
+             - A list of tool calls parsed from the chunk
+         """
+-        if not self.tools and not self.detector.parses_without_tools():
+-            return chunk_text, []
+-        final_normal_text = ""
+-        final_calls = []
+-
+-        sp_result = self.detector.parse_streaming_increment(chunk_text, self.tools)
+-        if sp_result.normal_text:
+-            final_normal_text = sp_result.normal_text
+-        if sp_result.calls:
+-            final_calls.extend(sp_result.calls)
+-            final_normal_text = sp_result.normal_text
+-
+-        return final_normal_text, final_calls
++        normal_text, calls = "", []
++        for text, segment_calls in self.parse_stream_segments(chunk_text):
++            normal_text += text
++            calls.extend(segment_calls)
++        return normal_text, calls
+ 
+     def parse_stream_end(self) -> Tuple[str, list[ToolCallItem]]:
+         """Flush detector state once the stream ends.
+diff --git a/python/sglang/srt/function_call/json_array_parser.py b/python/sglang/srt/function_call/json_array_parser.py
+index 4fb61ea023..e38e3b1b05 100644
+--- a/python/sglang/srt/function_call/json_array_parser.py
++++ b/python/sglang/srt/function_call/json_array_parser.py
+@@ -42,18 +42,6 @@ class JsonArrayParser(BaseFormatDetector):
+         """
+         return super().parse_streaming_increment(new_text, tools)
+ 
+-    def finish(self, tools: List[Tool]) -> StreamingParseResult:
+-        # An increment sends a call's name before its arguments, so drain the
+-        # arguments of calls that arrived whole in the last chunk.
+-        normal_text, calls = "", []
+-        while True:
+-            result = self.parse_streaming_increment("", tools)
+-            normal_text += result.normal_text
+-            progress = [call for call in result.calls if call.name or call.parameters]
+-            if not progress:
+-                return StreamingParseResult(normal_text=normal_text, calls=calls)
+-            calls.extend(progress)
+-
+     def structure_info(self) -> callable:
+         """
+         Return a function that creates StructureInfo for constrained generation.

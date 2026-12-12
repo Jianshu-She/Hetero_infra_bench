@@ -1,0 +1,13 @@
+id = "sglang-glm-tool-call-stream-rescan-cost"
+layer = "inference serving"
+kind = "optimize"
+size = "multi-file"   # 2 source files, +61 / -15 lines
+source_repo = "https://github.com/sgl-project/sglang"
+source_change = "https://github.com/sgl-project/sglang/pull/45143"
+ai_assisted = "not declared. The squash commit message is a single subject line with no trailers, and a pattern search of it for claude/copilot/cursor/codex/gpt/gemini/devin/agent/bot/'generated with' found nothing. The pull request page itself was not opened (the candidates list records 'AI declared: no'). This rules out declared model authorship only."
+review = "approved by JustinTong0323 (as recorded in docs/candidates/sglang_serving.md, which also notes comments from another person and an automatic reviewer; not re-checked on the pull request page)"
+base_commit = "af21e2b989e482cfdce39689126562f2209d53ac"
+fix_commit = "316ff4dce2f09ba04b09d5a910061ee89243a6d1"
+hardware_required = "cpu"
+check = "tests"   # same output as the starting code for every piece of a stream, plus an exact count of regular-expression input (no timing)
+validated = "yes"

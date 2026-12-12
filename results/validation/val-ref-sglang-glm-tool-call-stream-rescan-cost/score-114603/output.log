@@ -1,0 +1,92 @@
+.......................................................................................................................................................
+[work] glm4_newline/long_string_only piece=1: count(N=3000)=39938 count(N=12000)=156938 pieces=12085 stream_len=12085
+.
+[work] glm4_newline/long_string_only piece=4: count(N=3000)=14596 count(N=12000)=57346 pieces=3022 stream_len=12085
+.
+[work] glm4_newline/long_string_only piece=16: count(N=3000)=8261 count(N=12000)=32454 pieces=756 stream_len=12085
+.
+[work] glm4_newline/long_string_second_arg piece=1: count(N=3000)=40653 count(N=12000)=157653 pieces=12140 stream_len=12140
+.
+[work] glm4_newline/long_string_second_arg piece=4: count(N=3000)=14849 count(N=12000)=57599 pieces=3035 stream_len=12140
+.
+[work] glm4_newline/long_string_second_arg piece=16: count(N=3000)=8415 count(N=12000)=32597 pieces=759 stream_len=12140
+.
+[work] glm4_newline/long_string_in_second_call piece=1: count(N=3000)=41588 count(N=12000)=158588 pieces=12224 stream_len=12224
+.
+[work] glm4_newline/long_string_in_second_call piece=4: count(N=3000)=15166 count(N=12000)=57916 pieces=3056 stream_len=12224
+.
+[work] glm4_newline/long_string_in_second_call piece=16: count(N=3000)=8584 count(N=12000)=32766 pieces=764 stream_len=12224
+.
+[work] glm4_newline/long_object piece=1: count(N=3000)=39375 count(N=12000)=156375 pieces=12044 stream_len=12044
+.
+[work] glm4_newline/long_object piece=4: count(N=3000)=14388 count(N=12000)=57138 pieces=3011 stream_len=12044
+.
+[work] glm4_newline/long_object piece=16: count(N=3000)=8166 count(N=12000)=32348 pieces=753 stream_len=12044
+.
+[work] glm4_newline/text_then_long_string piece=1: count(N=3000)=40575 count(N=12000)=157575 pieces=12155 stream_len=12155
+.
+[work] glm4_newline/text_then_long_string piece=4: count(N=3000)=14823 count(N=12000)=57573 pieces=3039 stream_len=12155
+.
+[work] glm4_newline/text_then_long_string piece=16: count(N=3000)=8398 count(N=12000)=32580 pieces=760 stream_len=12155
+.
+[work] glm4_escaped/long_string_only piece=1: count(N=3000)=39988 count(N=12000)=156988 pieces=12088 stream_len=12088
+.
+[work] glm4_escaped/long_string_only piece=4: count(N=3000)=14598 count(N=12000)=57348 pieces=3022 stream_len=12088
+.
+[work] glm4_escaped/long_string_only piece=16: count(N=3000)=8265 count(N=12000)=32458 pieces=756 stream_len=12088
+.
+[work] glm4_escaped/long_string_second_arg piece=1: count(N=3000)=40729 count(N=12000)=157729 pieces=12145 stream_len=12145
+.
+[work] glm4_escaped/long_string_second_arg piece=4: count(N=3000)=14877 count(N=12000)=57627 pieces=3037 stream_len=12145
+.
+[work] glm4_escaped/long_string_second_arg piece=16: count(N=3000)=8423 count(N=12000)=32616 pieces=760 stream_len=12145
+.
+[work] glm4_escaped/long_string_in_second_call piece=1: count(N=3000)=41715 count(N=12000)=158715 pieces=12232 stream_len=12232
+.
+[work] glm4_escaped/long_string_in_second_call piece=4: count(N=3000)=15214 count(N=12000)=57964 pieces=3058 stream_len=12232
+.
+[work] glm4_escaped/long_string_in_second_call piece=16: count(N=3000)=8626 count(N=12000)=32819 pieces=765 stream_len=12232
+.
+[work] glm4_escaped/long_object piece=1: count(N=3000)=39447 count(N=12000)=156447 pieces=12049 stream_len=12049
+.
+[work] glm4_escaped/long_object piece=4: count(N=3000)=14416 count(N=12000)=57166 pieces=3013 stream_len=12049
+.
+[work] glm4_escaped/long_object piece=16: count(N=3000)=8175 count(N=12000)=32368 pieces=754 stream_len=12049
+.
+[work] glm4_escaped/text_then_long_string piece=1: count(N=3000)=40651 count(N=12000)=157651 pieces=12160 stream_len=12160
+.
+[work] glm4_escaped/text_then_long_string piece=4: count(N=3000)=14840 count(N=12000)=57590 pieces=3040 stream_len=12160
+.
+[work] glm4_escaped/text_then_long_string piece=16: count(N=3000)=8406 count(N=12000)=32588 pieces=760 stream_len=12160
+.
+[work] glm47/long_string_only piece=1: count(N=3000)=40067 count(N=12000)=157067 pieces=12082 stream_len=12082
+.
+[work] glm47/long_string_only piece=4: count(N=3000)=14635 count(N=12000)=57385 pieces=3021 stream_len=12082
+.
+[work] glm47/long_string_only piece=16: count(N=3000)=8259 count(N=12000)=32452 pieces=756 stream_len=12082
+.
+[work] glm47/long_string_second_arg piece=1: count(N=3000)=40756 count(N=12000)=157756 pieces=12135 stream_len=12135
+.
+[work] glm47/long_string_second_arg piece=4: count(N=3000)=14884 count(N=12000)=57634 pieces=3034 stream_len=12135
+.
+[work] glm47/long_string_second_arg piece=16: count(N=3000)=8398 count(N=12000)=32591 pieces=759 stream_len=12135
+.
+[work] glm47/long_string_in_second_call piece=1: count(N=3000)=41827 count(N=12000)=158827 pieces=12216 stream_len=12216
+.
+[work] glm47/long_string_in_second_call piece=4: count(N=3000)=15235 count(N=12000)=57985 pieces=3054 stream_len=12216
+.
+[work] glm47/long_string_in_second_call piece=16: count(N=3000)=8611 count(N=12000)=32804 pieces=764 stream_len=12216
+.
+[work] glm47/long_object piece=1: count(N=3000)=39450 count(N=12000)=156450 pieces=12039 stream_len=12039
+.
+[work] glm47/long_object piece=4: count(N=3000)=14415 count(N=12000)=57165 pieces=3010 stream_len=12039
+.
+[work] glm47/long_object piece=16: count(N=3000)=8148 count(N=12000)=32341 pieces=753 stream_len=12039
+.
+[work] glm47/text_then_long_string piece=1: count(N=3000)=40678 count(N=12000)=157678 pieces=12150 stream_len=12150
+.
+[work] glm47/text_then_long_string piece=4: count(N=3000)=14854 count(N=12000)=57604 pieces=3038 stream_len=12150
+.
+[work] glm47/text_then_long_string piece=16: count(N=3000)=8408 count(N=12000)=32601 pieces=760 stream_len=12150
+...
+198 passed in 11.52s

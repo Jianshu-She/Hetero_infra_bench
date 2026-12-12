@@ -42,7 +42,7 @@ if [ "$REPO_NAME" = vllm ]; then
   done
 fi
 rm -rf src
-cd repo && git init -q && git config user.email task@local && git config user.name task \
+cd repo && git init -q && git config user.email task@local && git config user.name task && git config gc.auto 0 \
   && git add -A && git commit -q -m "starting state"
 printf "REPO_NAME=%s\nPY_SUBDIR=%s\nNEEDS_GPU=%s\n" "$REPO_NAME" "$PY_SUBDIR" "$NEEDS_GPU" > /opt/task/meta
 chmod -R a+rX /opt

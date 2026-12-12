@@ -1,0 +1,496 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+.......FFFFFFFFFFFFFF                                                    [100%]
+=================================== FAILURES ===================================
+___ test_request_arriving_during_the_wait_is_added_before_the_output[plain] ____
+
+rig = <engine_harness.Rig object at 0x14cb64d73bf0>
+
+    def test_request_arriving_during_the_wait_is_added_before_the_output(rig: Rig):
+>       _deliver_while_waiting(
+            rig,
+            deliver=rig.add,
+            seen=lambda tag: ("add", lambda v: v == tag),
+        )
+
+test_inputs_during_step.py:200: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rig = <engine_harness.Rig object at 0x14cb64d73bf0>
+deliver = <bound method Rig.add of <engine_harness.Rig object at 0x14cb64d73bf0>>
+seen = <function test_request_arriving_during_the_wait_is_added_before_the_output.<locals>.<lambda> at 0x14cb64bda660>
+
+    def _deliver_while_waiting(rig: Rig, deliver, seen) -> None:
+        """Deliver one input from this thread shortly after the engine has begun to
+        wait for a step's output, and require that the engine handles it before the
+        output arrives.
+    
+        deliver(tag) puts the input; seen(tag) says whether an event log value shows
+        it handled. An attempt in which this thread was slower than LATE_S is not
+        counted and the next step is used instead.
+        """
+        start_with(rig, "r0")
+        for step in range(1, ATTEMPTS + 1):
+            wait_began = rig.wait_until_waiting_for(step)
+            tag = f"n{step}"
+            # Not at the very instant the wait begins: an engine that only looks at
+            # its inputs once before it blocks must not pass by luck.
+            pause(SETTLE_S)
+            deliver(tag)
+            lateness = time.monotonic() - wait_began
+            kind, match = seen(tag)
+            handled = rig.log.wait_for(kind, match, PATIENCE_S)
+            # Nothing has been released, so the output cannot have arrived.
+            assert rig.log.find("output", lambda v: v[0] == step) is None
+            if handled is not None:
+                marker = rig.reply(step)
+                output = rig.wait_output(step)
+                assert handled < marker < output
+                return
+            if lateness <= LATE_S:
+                rig.reply(step)
+                rig.wait_output(step)
+>               pytest.fail(
+                    f"input delivered {lateness * 1000:.0f} ms after the engine began to"
+                    f" wait for step {step} was not handled before the output arrived"
+                    f" (waited {PATIENCE_S:.0f} s)"
+                )
+E               Failed: input delivered 50 ms after the engine began to wait for step 1 was not handled before the output arrived (waited 5 s)
+
+test_inputs_during_step.py:189: Failed
+___ test_request_arriving_during_the_wait_is_added_before_the_output[queued] ___
+
+rig = <engine_harness.Rig object at 0x14cb64d73da0>
+
+    def test_request_arriving_during_the_wait_is_added_before_the_output(rig: Rig):
+>       _deliver_while_waiting(
+            rig,
+            deliver=rig.add,
+            seen=lambda tag: ("add", lambda v: v == tag),
+        )
+
+test_inputs_during_step.py:200: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rig = <engine_harness.Rig object at 0x14cb64d73da0>
+deliver = <bound method Rig.add of <engine_harness.Rig object at 0x14cb64d73da0>>
+seen = <function test_request_arriving_during_the_wait_is_added_before_the_output.<locals>.<lambda> at 0x14cb64bda3e0>
+
+    def _deliver_while_waiting(rig: Rig, deliver, seen) -> None:
+        """Deliver one input from this thread shortly after the engine has begun to
+        wait for a step's output, and require that the engine handles it before the
+        output arrives.
+    
+        deliver(tag) puts the input; seen(tag) says whether an event log value shows
+        it handled. An attempt in which this thread was slower than LATE_S is not
+        counted and the next step is used instead.
+        """
+        start_with(rig, "r0")
+        for step in range(1, ATTEMPTS + 1):
+            wait_began = rig.wait_until_waiting_for(step)
+            tag = f"n{step}"
+            # Not at the very instant the wait begins: an engine that only looks at
+            # its inputs once before it blocks must not pass by luck.
+            pause(SETTLE_S)
+            deliver(tag)
+            lateness = time.monotonic() - wait_began
+            kind, match = seen(tag)
+            handled = rig.log.wait_for(kind, match, PATIENCE_S)
+            # Nothing has been released, so the output cannot have arrived.
+            assert rig.log.find("output", lambda v: v[0] == step) is None
+            if handled is not None:
+                marker = rig.reply(step)
+                output = rig.wait_output(step)
+                assert handled < marker < output
+                return
+            if lateness <= LATE_S:
+                rig.reply(step)
+                rig.wait_output(step)
+>               pytest.fail(
+                    f"input delivered {lateness * 1000:.0f} ms after the engine began to"
+                    f" wait for step {step} was not handled before the output arrived"
+                    f" (waited {PATIENCE_S:.0f} s)"
+                )
+E               Failed: input delivered 50 ms after the engine began to wait for step 1 was not handled before the output arrived (waited 5 s)
+
+test_inputs_during_step.py:189: Failed
+___ test_abort_arriving_during_the_wait_is_applied_before_the_output[plain] ____
+
+rig = <engine_harness.Rig object at 0x14cb64d71160>
+
+    def test_abort_arriving_during_the_wait_is_applied_before_the_output(rig: Rig):
+        # Abort a request that is not known: harmless, and still has to be passed on.
+>       _deliver_while_waiting(
+            rig,
+            deliver=rig.abort,
+            seen=lambda tag: ("abort", has(tag)),
+        )
+
+test_inputs_during_step.py:209: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rig = <engine_harness.Rig object at 0x14cb64d71160>
+deliver = <bound method Rig.abort of <engine_harness.Rig object at 0x14cb64d71160>>
+seen = <function test_abort_arriving_during_the_wait_is_applied_before_the_output.<locals>.<lambda> at 0x14cb64b9b380>
+
+    def _deliver_while_waiting(rig: Rig, deliver, seen) -> None:
+        """Deliver one input from this thread shortly after the engine has begun to
+        wait for a step's output, and require that the engine handles it before the
+        output arrives.
+    
+        deliver(tag) puts the input; seen(tag) says whether an event log value shows
+        it handled. An attempt in which this thread was slower than LATE_S is not
+        counted and the next step is used instead.
+        """
+        start_with(rig, "r0")
+        for step in range(1, ATTEMPTS + 1):
+            wait_began = rig.wait_until_waiting_for(step)
+            tag = f"n{step}"
+            # Not at the very instant the wait begins: an engine that only looks at
+            # its inputs once before it blocks must not pass by luck.
+            pause(SETTLE_S)
+            deliver(tag)
+            lateness = time.monotonic() - wait_began
+            kind, match = seen(tag)
+            handled = rig.log.wait_for(kind, match, PATIENCE_S)
+            # Nothing has been released, so the output cannot have arrived.
+            assert rig.log.find("output", lambda v: v[0] == step) is None
+            if handled is not None:
+                marker = rig.reply(step)
+                output = rig.wait_output(step)
+                assert handled < marker < output
+                return
+            if lateness <= LATE_S:
+                rig.reply(step)
+                rig.wait_output(step)
+>               pytest.fail(
+                    f"input delivered {lateness * 1000:.0f} ms after the engine began to"
+                    f" wait for step {step} was not handled before the output arrived"
+                    f" (waited {PATIENCE_S:.0f} s)"
+                )
+E               Failed: input delivered 50 ms after the engine began to wait for step 1 was not handled before the output arrived (waited 5 s)
+
+test_inputs_during_step.py:189: Failed
+___ test_abort_arriving_during_the_wait_is_applied_before_the_output[queued] ___
+
+rig = <engine_harness.Rig object at 0x14cb64d73a10>
+
+    def test_abort_arriving_during_the_wait_is_applied_before_the_output(rig: Rig):
+        # Abort a request that is not known: harmless, and still has to be passed on.
+>       _deliver_while_waiting(
+            rig,
+            deliver=rig.abort,
+            seen=lambda tag: ("abort", has(tag)),
+        )
+
+test_inputs_during_step.py:209: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rig = <engine_harness.Rig object at 0x14cb64d73a10>
+deliver = <bound method Rig.abort of <engine_harness.Rig object at 0x14cb64d73a10>>
+seen = <function test_abort_arriving_during_the_wait_is_applied_before_the_output.<locals>.<lambda> at 0x14cb64bd94e0>
+
+    def _deliver_while_waiting(rig: Rig, deliver, seen) -> None:
+        """Deliver one input from this thread shortly after the engine has begun to
+        wait for a step's output, and require that the engine handles it before the
+        output arrives.
+    
+        deliver(tag) puts the input; seen(tag) says whether an event log value shows
+        it handled. An attempt in which this thread was slower than LATE_S is not
+        counted and the next step is used instead.
+        """
+        start_with(rig, "r0")
+        for step in range(1, ATTEMPTS + 1):
+            wait_began = rig.wait_until_waiting_for(step)
+            tag = f"n{step}"
+            # Not at the very instant the wait begins: an engine that only looks at
+            # its inputs once before it blocks must not pass by luck.
+            pause(SETTLE_S)
+            deliver(tag)
+            lateness = time.monotonic() - wait_began
+            kind, match = seen(tag)
+            handled = rig.log.wait_for(kind, match, PATIENCE_S)
+            # Nothing has been released, so the output cannot have arrived.
+            assert rig.log.find("output", lambda v: v[0] == step) is None
+            if handled is not None:
+                marker = rig.reply(step)
+                output = rig.wait_output(step)
+                assert handled < marker < output
+                return
+            if lateness <= LATE_S:
+                rig.reply(step)
+                rig.wait_output(step)
+>               pytest.fail(
+                    f"input delivered {lateness * 1000:.0f} ms after the engine began to"
+                    f" wait for step {step} was not handled before the output arrived"
+                    f" (waited {PATIENCE_S:.0f} s)"
+                )
+E               Failed: input delivered 50 ms after the engine began to wait for step 1 was not handled before the output arrived (waited 5 s)
+
+test_inputs_during_step.py:189: Failed
+______________ test_inputs_keep_being_handled_as_they_come[plain] ______________
+
+rig = <engine_harness.Rig object at 0x14cb64d2f6b0>
+
+    def test_inputs_keep_being_handled_as_they_come(rig: Rig):
+        """One input is already there when the wait begins; each of the next two is
+        delivered at the moment the one before has been handled."""
+        rig.when_waiting_for(1, lambda: rig.add("a"))
+        rig.scheduler.on_add = lambda rid: rig.abort("a") if rid == "a" else None
+        rig.scheduler.on_abort = lambda ids: rig.add("b") if ids == ("a",) else None
+        start_with(rig, "r0")
+    
+>       assert rig.log.wait_for("add", lambda v: v == "b") is not None, rig.log.kinds()
+E       AssertionError: [('add', 'r0'), ('schedule', (1, ('r0',))), ('rpc', 1), ('grammar', 1)]
+E       assert None is not None
+E        +  where None = wait_for('add', <function test_inputs_keep_being_handled_as_they_come.<locals>.<lambda> at 0x14cb64bd8d60>)
+E        +    where wait_for = <engine_harness.EventLog object at 0x14cb64d2f020>.wait_for
+E        +      where <engine_harness.EventLog object at 0x14cb64d2f020> = <engine_harness.Rig object at 0x14cb64d2f6b0>.log
+
+test_inputs_during_step.py:224: AssertionError
+_____________ test_inputs_keep_being_handled_as_they_come[queued] ______________
+
+rig = <engine_harness.Rig object at 0x14cb64d743e0>
+
+    def test_inputs_keep_being_handled_as_they_come(rig: Rig):
+        """One input is already there when the wait begins; each of the next two is
+        delivered at the moment the one before has been handled."""
+        rig.when_waiting_for(1, lambda: rig.add("a"))
+        rig.scheduler.on_add = lambda rid: rig.abort("a") if rid == "a" else None
+        rig.scheduler.on_abort = lambda ids: rig.add("b") if ids == ("a",) else None
+        start_with(rig, "r0")
+    
+>       assert rig.log.wait_for("add", lambda v: v == "b") is not None, rig.log.kinds()
+E       AssertionError: [('add', 'r0'), ('schedule', (1, ('r0',))), ('rpc', 1), ('grammar', 1), ('rpc', 2), ('schedule', (2, ('r0',))), ...]
+E       assert None is not None
+E        +  where None = wait_for('add', <function test_inputs_keep_being_handled_as_they_come.<locals>.<lambda> at 0x14cb64bdb380>)
+E        +    where wait_for = <engine_harness.EventLog object at 0x14cb64d76660>.wait_for
+E        +      where <engine_harness.EventLog object at 0x14cb64d76660> = <engine_harness.Rig object at 0x14cb64d743e0>.log
+
+test_inputs_during_step.py:224: AssertionError
+_ test_other_inputs_and_everything_behind_them_wait_for_the_step[plain-utility] _
+
+rig = <engine_harness.Rig object at 0x14cb64d80ad0>, held_back = 'utility'
+
+    @pytest.mark.parametrize("held_back", ["utility", "other"])
+    def test_other_inputs_and_everything_behind_them_wait_for_the_step(
+        rig: Rig, held_back: str
+    ):
+        def deliver_all() -> None:
+            rig.add("a")
+            rig.abort("x")
+            if held_back == "utility":
+                rig.utility(call_id=41)
+            else:
+                rig.other_input()
+            rig.add("b")
+            rig.abort("a")
+            rig.add("c")
+    
+        rig.when_waiting_for(1, deliver_all)
+        start_with(rig, "r0", "x")
+    
+        # The add and the abort in front are handled during the wait.
+>       assert rig.log.wait_for("abort", has("x")) is not None, rig.log.kinds()
+E       AssertionError: [('add', 'r0'), ('add', 'x'), ('schedule', (1, ('r0', 'x'))), ('rpc', 1), ('grammar', 1)]
+E       assert None is not None
+E        +  where None = wait_for('abort', <function has.<locals>.<lambda> at 0x14cb64b34ae0>)
+E        +    where wait_for = <engine_harness.EventLog object at 0x14cb64d80860>.wait_for
+E        +      where <engine_harness.EventLog object at 0x14cb64d80860> = <engine_harness.Rig object at 0x14cb64d80ad0>.log
+E        +    and   <function has.<locals>.<lambda> at 0x14cb64b34ae0> = has('x')
+
+test_inputs_during_step.py:256: AssertionError
+_ test_other_inputs_and_everything_behind_them_wait_for_the_step[plain-other] __
+
+rig = <engine_harness.Rig object at 0x14cb64da07d0>, held_back = 'other'
+
+    @pytest.mark.parametrize("held_back", ["utility", "other"])
+    def test_other_inputs_and_everything_behind_them_wait_for_the_step(
+        rig: Rig, held_back: str
+    ):
+        def deliver_all() -> None:
+            rig.add("a")
+            rig.abort("x")
+            if held_back == "utility":
+                rig.utility(call_id=41)
+            else:
+                rig.other_input()
+            rig.add("b")
+            rig.abort("a")
+            rig.add("c")
+    
+        rig.when_waiting_for(1, deliver_all)
+        start_with(rig, "r0", "x")
+    
+        # The add and the abort in front are handled during the wait.
+>       assert rig.log.wait_for("abort", has("x")) is not None, rig.log.kinds()
+E       AssertionError: [('add', 'r0'), ('add', 'x'), ('schedule', (1, ('r0', 'x'))), ('rpc', 1), ('grammar', 1)]
+E       assert None is not None
+E        +  where None = wait_for('abort', <function has.<locals>.<lambda> at 0x14cb64b354e0>)
+E        +    where wait_for = <engine_harness.EventLog object at 0x14cb64da0ad0>.wait_for
+E        +      where <engine_harness.EventLog object at 0x14cb64da0ad0> = <engine_harness.Rig object at 0x14cb64da07d0>.log
+E        +    and   <function has.<locals>.<lambda> at 0x14cb64b354e0> = has('x')
+
+test_inputs_during_step.py:256: AssertionError
+_ test_other_inputs_and_everything_behind_them_wait_for_the_step[queued-utility] _
+
+rig = <engine_harness.Rig object at 0x14cb64da2450>, held_back = 'utility'
+
+    @pytest.mark.parametrize("held_back", ["utility", "other"])
+    def test_other_inputs_and_everything_behind_them_wait_for_the_step(
+        rig: Rig, held_back: str
+    ):
+        def deliver_all() -> None:
+            rig.add("a")
+            rig.abort("x")
+            if held_back == "utility":
+                rig.utility(call_id=41)
+            else:
+                rig.other_input()
+            rig.add("b")
+            rig.abort("a")
+            rig.add("c")
+    
+        rig.when_waiting_for(1, deliver_all)
+        start_with(rig, "r0", "x")
+    
+        # The add and the abort in front are handled during the wait.
+>       assert rig.log.wait_for("abort", has("x")) is not None, rig.log.kinds()
+E       AssertionError: [('add', 'r0'), ('add', 'x'), ('schedule', (1, ('r0', 'x'))), ('rpc', 1), ('grammar', 1), ('rpc', 2), ...]
+E       assert None is not None
+E        +  where None = wait_for('abort', <function has.<locals>.<lambda> at 0x14cb64b360c0>)
+E        +    where wait_for = <engine_harness.EventLog object at 0x14cb64da2300>.wait_for
+E        +      where <engine_harness.EventLog object at 0x14cb64da2300> = <engine_harness.Rig object at 0x14cb64da2450>.log
+E        +    and   <function has.<locals>.<lambda> at 0x14cb64b360c0> = has('x')
+
+test_inputs_during_step.py:256: AssertionError
+---------------------------- Captured log teardown -----------------------------
+WARNING  vllm.v1.engine.core:core.py:1947 [shutdown] EngineCore: rejecting utility call method=reset_prefix_cache
+_ test_other_inputs_and_everything_behind_them_wait_for_the_step[queued-other] _
+
+rig = <engine_harness.Rig object at 0x14cb64da2630>, held_back = 'other'
+
+    @pytest.mark.parametrize("held_back", ["utility", "other"])
+    def test_other_inputs_and_everything_behind_them_wait_for_the_step(
+        rig: Rig, held_back: str
+    ):
+        def deliver_all() -> None:
+            rig.add("a")
+            rig.abort("x")
+            if held_back == "utility":
+                rig.utility(call_id=41)
+            else:
+                rig.other_input()
+            rig.add("b")
+            rig.abort("a")
+            rig.add("c")
+    
+        rig.when_waiting_for(1, deliver_all)
+        start_with(rig, "r0", "x")
+    
+        # The add and the abort in front are handled during the wait.
+>       assert rig.log.wait_for("abort", has("x")) is not None, rig.log.kinds()
+E       AssertionError: [('add', 'r0'), ('add', 'x'), ('schedule', (1, ('r0', 'x'))), ('rpc', 1), ('grammar', 1), ('rpc', 2), ...]
+E       assert None is not None
+E        +  where None = wait_for('abort', <function has.<locals>.<lambda> at 0x14cb64b36de0>)
+E        +    where wait_for = <engine_harness.EventLog object at 0x14cb64da2120>.wait_for
+E        +      where <engine_harness.EventLog object at 0x14cb64da2120> = <engine_harness.Rig object at 0x14cb64da2630>.log
+E        +    and   <function has.<locals>.<lambda> at 0x14cb64b36de0> = has('x')
+
+test_inputs_during_step.py:256: AssertionError
+---------------------------- Captured log teardown -----------------------------
+ERROR    vllm.v1.engine.core:core.py:1904 Unrecognized input request type encountered: EngineCoreRequestType.START_DP_WAVE
+____ test_executor_failure_during_the_wait_stops_the_engine_at_once[plain] _____
+
+rig = <engine_harness.Rig object at 0x14cb64da94c0>
+
+    def test_executor_failure_during_the_wait_stops_the_engine_at_once(rig: Rig):
+        rig.when_waiting_for(1, lambda: rig.failure_callback())
+        rig.add("r0")
+        rig.wait_until_waiting_for(1)
+        # No answer is released.
+        stopped = rig.log.wait_for("engine_stopped")
+>       assert stopped is not None, "engine kept waiting for an output that will not come"
+E       AssertionError: engine kept waiting for an output that will not come
+E       assert None is not None
+
+test_inputs_during_step.py:296: AssertionError
+____ test_executor_failure_during_the_wait_stops_the_engine_at_once[queued] ____
+
+rig = <engine_harness.Rig object at 0x14cb64c81880>
+
+    def test_executor_failure_during_the_wait_stops_the_engine_at_once(rig: Rig):
+        rig.when_waiting_for(1, lambda: rig.failure_callback())
+        rig.add("r0")
+        rig.wait_until_waiting_for(1)
+        # No answer is released.
+        stopped = rig.log.wait_for("engine_stopped")
+>       assert stopped is not None, "engine kept waiting for an output that will not come"
+E       AssertionError: engine kept waiting for an output that will not come
+E       assert None is not None
+
+test_inputs_during_step.py:296: AssertionError
+_______________ test_outputs_stay_matched_to_their_steps[plain] ________________
+
+rig = <engine_harness.Rig object at 0x14cb64c83b30>
+
+    def test_outputs_stay_matched_to_their_steps(rig: Rig):
+        """Inputs are handled during several waits in a row; in the two-call mode
+        the first of a step's two answers arrives well before the second."""
+        start_with(rig, "r0")
+        for step in range(1, 5):
+            tag = f"n{step}"
+            rig.when_waiting_for(step, lambda tag=tag: rig.add(tag))
+        # when_waiting_for(1) was registered after step 1's calls went out.
+        rig.add("n1")
+        for step in range(1, 5):
+            rig.wait_until_waiting_for(step)
+            if step > 1:
+>               assert rig.log.wait_for("add", lambda v, s=step: v == f"n{s}") is not None
+E               AssertionError: assert None is not None
+E                +  where None = wait_for('add', <function test_outputs_stay_matched_to_their_steps.<locals>.<lambda> at 0x14cb64b19120>)
+E                +    where wait_for = <engine_harness.EventLog object at 0x14cb64c814c0>.wait_for
+E                +      where <engine_harness.EventLog object at 0x14cb64c814c0> = <engine_harness.Rig object at 0x14cb64c83b30>.log
+
+test_inputs_during_step.py:314: AssertionError
+_______________ test_outputs_stay_matched_to_their_steps[queued] _______________
+
+rig = <engine_harness.Rig object at 0x14cb64c80260>
+
+    def test_outputs_stay_matched_to_their_steps(rig: Rig):
+        """Inputs are handled during several waits in a row; in the two-call mode
+        the first of a step's two answers arrives well before the second."""
+        start_with(rig, "r0")
+        for step in range(1, 5):
+            tag = f"n{step}"
+            rig.when_waiting_for(step, lambda tag=tag: rig.add(tag))
+        # when_waiting_for(1) was registered after step 1's calls went out.
+        rig.add("n1")
+        for step in range(1, 5):
+            rig.wait_until_waiting_for(step)
+            if step > 1:
+>               assert rig.log.wait_for("add", lambda v, s=step: v == f"n{s}") is not None
+E               AssertionError: assert None is not None
+E                +  where None = wait_for('add', <function test_outputs_stay_matched_to_their_steps.<locals>.<lambda> at 0x14cb64b1a660>)
+E                +    where wait_for = <engine_harness.EventLog object at 0x14cb64c805c0>.wait_for
+E                +      where <engine_harness.EventLog object at 0x14cb64c805c0> = <engine_harness.Rig object at 0x14cb64c80260>.log
+
+test_inputs_during_step.py:314: AssertionError
+=========================== short test summary info ============================
+FAILED test_inputs_during_step.py::test_request_arriving_during_the_wait_is_added_before_the_output[plain]
+FAILED test_inputs_during_step.py::test_request_arriving_during_the_wait_is_added_before_the_output[queued]
+FAILED test_inputs_during_step.py::test_abort_arriving_during_the_wait_is_applied_before_the_output[plain]
+FAILED test_inputs_during_step.py::test_abort_arriving_during_the_wait_is_applied_before_the_output[queued]
+FAILED test_inputs_during_step.py::test_inputs_keep_being_handled_as_they_come[plain]
+FAILED test_inputs_during_step.py::test_inputs_keep_being_handled_as_they_come[queued]
+FAILED test_inputs_during_step.py::test_other_inputs_and_everything_behind_them_wait_for_the_step[plain-utility]
+FAILED test_inputs_during_step.py::test_other_inputs_and_everything_behind_them_wait_for_the_step[plain-other]
+FAILED test_inputs_during_step.py::test_other_inputs_and_everything_behind_them_wait_for_the_step[queued-utility]
+FAILED test_inputs_during_step.py::test_other_inputs_and_everything_behind_them_wait_for_the_step[queued-other]
+FAILED test_inputs_during_step.py::test_executor_failure_during_the_wait_stops_the_engine_at_once[plain]
+FAILED test_inputs_during_step.py::test_executor_failure_during_the_wait_stops_the_engine_at_once[queued]
+FAILED test_inputs_during_step.py::test_outputs_stay_matched_to_their_steps[plain]
+FAILED test_inputs_during_step.py::test_outputs_stay_matched_to_their_steps[queued]
+14 failed, 7 passed in 96.88s (0:01:36)

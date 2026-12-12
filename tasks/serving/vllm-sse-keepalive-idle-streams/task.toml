@@ -1,0 +1,15 @@
+id = "vllm-sse-keepalive-idle-streams"
+layer = "Inference serving"
+# The changed code is the HTTP layer of the OpenAI-compatible server: how a
+# streaming response behaves on the wire while the engine has nothing to send.
+kind = "Implement"
+size = "Multi-file"   # 4 source files (1 new), +93 / -2 lines
+source_repo = "https://github.com/vllm-project/vllm"
+source_change = "https://github.com/vllm-project/vllm/pull/51034"
+ai_assisted = "declared"   # in the pull request description (two assistants named), as recorded in docs/candidates/vllm_serving.md; the commit itself has no trailer
+review = "approved and merged by njhill (project maintainer), as listed in docs/candidates/vllm_serving.md; not re-checked against the pull request page here"
+base_commit = "a7195188a4b45dec40030467ec6b69b4f1283c8e"
+fix_commit = "585bb07c7001ce52737ff0d18183d7a4b663cce4"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

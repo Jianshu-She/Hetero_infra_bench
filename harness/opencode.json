@@ -9,7 +9,7 @@
       "name": "Local vLLM",
       "options": { "baseURL": "http://127.0.0.1:8327/v1", "apiKey": "none" },
       "models": {
-        "qwen3.8-27b": { "name": "Qwen3.8-27B", "limit": { "context": 131072, "output": 16384 } }
+        "qwen3.8-27b": { "name": "Qwen3.8-27B", "limit": { "context": 131072, "output": 32768 } }
       }
     }
   },

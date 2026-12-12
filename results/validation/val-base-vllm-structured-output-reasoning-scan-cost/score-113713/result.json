@@ -1,0 +1,1 @@
+{"task":"vllm-structured-output-reasoning-scan-cost","run":"val-base-vllm-structured-output-reasoning-scan-cost","exit_code":1,"reward":0,"summary":"22 failed, 39 passed, 14 warnings in 13.62s"}

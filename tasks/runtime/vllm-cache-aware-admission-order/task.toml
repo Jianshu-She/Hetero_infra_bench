@@ -1,0 +1,13 @@
+id = "vllm-cache-aware-admission-order"
+layer = "runtime"
+kind = "implement"
+size = "multi-file"   # 4 source files, +113 / -0 lines
+source_repo = "https://github.com/vllm-project/vllm"
+source_change = "https://github.com/vllm-project/vllm/pull/54625"
+ai_assisted = "declared"   # the squash commit carries 'Co-authored-by: Cursor Agent', 'Co-authored-by: Claude Opus 5 (1M context)' and 'Co-authored-by: vllm-agent' (read in a local clone)
+review = "approved by dllehr-amd (contributor, same company as the author); no maintainer approval on record, as listed in docs/candidates/vllm_runtime.md; not re-checked here"
+base_commit = "586d2f7324bf2d0da2cfd666c7628b6212673b13"
+fix_commit = "2a777ce26e8315fa503ac5e88b595235d1c2b928"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

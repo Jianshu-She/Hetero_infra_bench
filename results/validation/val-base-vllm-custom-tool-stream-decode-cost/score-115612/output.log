@@ -1,0 +1,228 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+.......................FFFFFF.FF...                                      [100%]
+=================================== FAILURES ===================================
+__________ test_work_per_piece_does_not_grow_with_the_input[4-False] ___________
+
+size = 4, ensure_ascii = False
+
+    @pytest.mark.parametrize(
+        "size,ensure_ascii",
+        [(4, False), (4, True), (1, False), (7, True), (37, False), (64, True)],
+    )
+    def test_work_per_piece_does_not_grow_with_the_input(size, ensure_ascii):
+        # Checked in steps, so that code that does not meet the requirement
+        # fails on the small sizes and the big one is never run.
+        sizes = (20, 80, 320, 1280)
+        first = previous = _work(CAND, sizes[0], size, ensure_ascii)
+        for lines in sizes[1:]:
+            current = _work(CAND, lines, size, ensure_ascii)
+>           _assert_flat(previous, current, f"{lines} lines vs fewer")
+
+test_custom_tool_stream.py:324: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+small = (69.56896551724138, 7447.166666666667)
+large = (129.4078947368421, 26224.016081871345), what = '80 lines vs fewer'
+
+    def _assert_flat(small, large, what):
+        """Work per piece on the larger input is at most 1.25 x that on the
+        smaller one, plus a small fixed allowance."""
+>       assert large[0] <= 1.25 * small[0] + 2, f"function calls per piece, {what}"
+E       AssertionError: function calls per piece, 80 lines vs fewer
+E       assert 129.4078947368421 <= ((1.25 * 69.56896551724138) + 2)
+
+test_custom_tool_stream.py:302: AssertionError
+___________ test_work_per_piece_does_not_grow_with_the_input[4-True] ___________
+
+size = 4, ensure_ascii = True
+
+    @pytest.mark.parametrize(
+        "size,ensure_ascii",
+        [(4, False), (4, True), (1, False), (7, True), (37, False), (64, True)],
+    )
+    def test_work_per_piece_does_not_grow_with_the_input(size, ensure_ascii):
+        # Checked in steps, so that code that does not meet the requirement
+        # fails on the small sizes and the big one is never run.
+        sizes = (20, 80, 320, 1280)
+        first = previous = _work(CAND, sizes[0], size, ensure_ascii)
+        for lines in sizes[1:]:
+            current = _work(CAND, lines, size, ensure_ascii)
+>           _assert_flat(previous, current, f"{lines} lines vs fewer")
+
+test_custom_tool_stream.py:324: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+small = (69.74409448818898, 9758.688976377953)
+large = (129.63645418326692, 35436.680278884465), what = '80 lines vs fewer'
+
+    def _assert_flat(small, large, what):
+        """Work per piece on the larger input is at most 1.25 x that on the
+        smaller one, plus a small fixed allowance."""
+>       assert large[0] <= 1.25 * small[0] + 2, f"function calls per piece, {what}"
+E       AssertionError: function calls per piece, 80 lines vs fewer
+E       assert 129.63645418326692 <= ((1.25 * 69.74409448818898) + 2)
+
+test_custom_tool_stream.py:302: AssertionError
+__________ test_work_per_piece_does_not_grow_with_the_input[1-False] ___________
+
+size = 1, ensure_ascii = False
+
+    @pytest.mark.parametrize(
+        "size,ensure_ascii",
+        [(4, False), (4, True), (1, False), (7, True), (37, False), (64, True)],
+    )
+    def test_work_per_piece_does_not_grow_with_the_input(size, ensure_ascii):
+        # Checked in steps, so that code that does not meet the requirement
+        # fails on the small sizes and the big one is never run.
+        sizes = (20, 80, 320, 1280)
+        first = previous = _work(CAND, sizes[0], size, ensure_ascii)
+        for lines in sizes[1:]:
+            current = _work(CAND, lines, size, ensure_ascii)
+>           _assert_flat(previous, current, f"{lines} lines vs fewer")
+
+test_custom_tool_stream.py:324: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+small = (68.92496392496392, 7427.571428571428)
+large = (128.91511159897547, 26207.56201975851), what = '80 lines vs fewer'
+
+    def _assert_flat(small, large, what):
+        """Work per piece on the larger input is at most 1.25 x that on the
+        smaller one, plus a small fixed allowance."""
+>       assert large[0] <= 1.25 * small[0] + 2, f"function calls per piece, {what}"
+E       AssertionError: function calls per piece, 80 lines vs fewer
+E       assert 128.91511159897547 <= ((1.25 * 68.92496392496392) + 2)
+
+test_custom_tool_stream.py:302: AssertionError
+___________ test_work_per_piece_does_not_grow_with_the_input[7-True] ___________
+
+size = 7, ensure_ascii = True
+
+    @pytest.mark.parametrize(
+        "size,ensure_ascii",
+        [(4, False), (4, True), (1, False), (7, True), (37, False), (64, True)],
+    )
+    def test_work_per_piece_does_not_grow_with_the_input(size, ensure_ascii):
+        # Checked in steps, so that code that does not meet the requirement
+        # fails on the small sizes and the big one is never run.
+        sizes = (20, 80, 320, 1280)
+        first = previous = _work(CAND, sizes[0], size, ensure_ascii)
+        for lines in sizes[1:]:
+            current = _work(CAND, lines, size, ensure_ascii)
+>           _assert_flat(previous, current, f"{lines} lines vs fewer")
+
+test_custom_tool_stream.py:324: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+small = (69.95862068965518, 9735.896551724138)
+large = (129.86759581881532, 35439.72648083624), what = '80 lines vs fewer'
+
+    def _assert_flat(small, large, what):
+        """Work per piece on the larger input is at most 1.25 x that on the
+        smaller one, plus a small fixed allowance."""
+>       assert large[0] <= 1.25 * small[0] + 2, f"function calls per piece, {what}"
+E       AssertionError: function calls per piece, 80 lines vs fewer
+E       assert 129.86759581881532 <= ((1.25 * 69.95862068965518) + 2)
+
+test_custom_tool_stream.py:302: AssertionError
+__________ test_work_per_piece_does_not_grow_with_the_input[37-False] __________
+
+size = 37, ensure_ascii = False
+
+    @pytest.mark.parametrize(
+        "size,ensure_ascii",
+        [(4, False), (4, True), (1, False), (7, True), (37, False), (64, True)],
+    )
+    def test_work_per_piece_does_not_grow_with_the_input(size, ensure_ascii):
+        # Checked in steps, so that code that does not meet the requirement
+        # fails on the small sizes and the big one is never run.
+        sizes = (20, 80, 320, 1280)
+        first = previous = _work(CAND, sizes[0], size, ensure_ascii)
+        for lines in sizes[1:]:
+            current = _work(CAND, lines, size, ensure_ascii)
+>           _assert_flat(previous, current, f"{lines} lines vs fewer")
+
+test_custom_tool_stream.py:324: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+small = (72.36842105263158, 7320.473684210527)
+large = (130.86486486486487, 26035.45945945946), what = '80 lines vs fewer'
+
+    def _assert_flat(small, large, what):
+        """Work per piece on the larger input is at most 1.25 x that on the
+        smaller one, plus a small fixed allowance."""
+>       assert large[0] <= 1.25 * small[0] + 2, f"function calls per piece, {what}"
+E       AssertionError: function calls per piece, 80 lines vs fewer
+E       assert 130.86486486486487 <= ((1.25 * 72.36842105263158) + 2)
+
+test_custom_tool_stream.py:302: AssertionError
+__________ test_work_per_piece_does_not_grow_with_the_input[64-True] ___________
+
+size = 64, ensure_ascii = True
+
+    @pytest.mark.parametrize(
+        "size,ensure_ascii",
+        [(4, False), (4, True), (1, False), (7, True), (37, False), (64, True)],
+    )
+    def test_work_per_piece_does_not_grow_with_the_input(size, ensure_ascii):
+        # Checked in steps, so that code that does not meet the requirement
+        # fails on the small sizes and the big one is never run.
+        sizes = (20, 80, 320, 1280)
+        first = previous = _work(CAND, sizes[0], size, ensure_ascii)
+        for lines in sizes[1:]:
+            current = _work(CAND, lines, size, ensure_ascii)
+>           _assert_flat(previous, current, f"{lines} lines vs fewer")
+
+test_custom_tool_stream.py:324: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+small = (73.375, 9460.5625), large = (131.88888888888889, 35183.730158730155)
+what = '80 lines vs fewer'
+
+    def _assert_flat(small, large, what):
+        """Work per piece on the larger input is at most 1.25 x that on the
+        smaller one, plus a small fixed allowance."""
+>       assert large[0] <= 1.25 * small[0] + 2, f"function calls per piece, {what}"
+E       AssertionError: function calls per piece, 80 lines vs fewer
+E       assert 131.88888888888889 <= ((1.25 * 73.375) + 2)
+
+test_custom_tool_stream.py:302: AssertionError
+___________ test_long_input_costs_a_fraction_of_the_starting_code[4] ___________
+
+size = 4
+
+    @pytest.mark.parametrize("size", [4, 37])
+    def test_long_input_costs_a_fraction_of_the_starting_code(size):
+        base = _work(BASE, 120, size)
+        now = _work(CAND, 120, size)
+>       assert now[0] <= base[0] / 3, (now, base)
+E       AssertionError: ((169.3896484375, 38743.6591796875), (169.3896484375, 38743.6591796875))
+E       assert 169.3896484375 <= (169.3896484375 / 3)
+
+test_custom_tool_stream.py:339: AssertionError
+__________ test_long_input_costs_a_fraction_of_the_starting_code[37] ___________
+
+size = 37
+
+    @pytest.mark.parametrize("size", [4, 37])
+    def test_long_input_costs_a_fraction_of_the_starting_code(size):
+        base = _work(BASE, 120, size)
+        now = _work(CAND, 120, size)
+>       assert now[0] <= base[0] / 3, (now, base)
+E       AssertionError: ((170.96396396396398, 38635.71171171171), (170.96396396396398, 38635.71171171171))
+E       assert 170.96396396396398 <= (170.96396396396398 / 3)
+
+test_custom_tool_stream.py:339: AssertionError
+=========================== short test summary info ============================
+FAILED test_custom_tool_stream.py::test_work_per_piece_does_not_grow_with_the_input[4-False]
+FAILED test_custom_tool_stream.py::test_work_per_piece_does_not_grow_with_the_input[4-True]
+FAILED test_custom_tool_stream.py::test_work_per_piece_does_not_grow_with_the_input[1-False]
+FAILED test_custom_tool_stream.py::test_work_per_piece_does_not_grow_with_the_input[7-True]
+FAILED test_custom_tool_stream.py::test_work_per_piece_does_not_grow_with_the_input[37-False]
+FAILED test_custom_tool_stream.py::test_work_per_piece_does_not_grow_with_the_input[64-True]
+FAILED test_custom_tool_stream.py::test_long_input_costs_a_fraction_of_the_starting_code[4]
+FAILED test_custom_tool_stream.py::test_long_input_costs_a_fraction_of_the_starting_code[37]
+8 failed, 27 passed in 64.60s (0:01:04)

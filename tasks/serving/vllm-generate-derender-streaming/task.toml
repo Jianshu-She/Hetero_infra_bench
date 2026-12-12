@@ -1,0 +1,16 @@
+id = "vllm-generate-derender-streaming"
+layer = "inference serving"
+# The changed code is the request handler of the token-level generate endpoint
+# (/inference/v1/generate): its streaming response for one output mode, the
+# response schema, and the engine request's lifecycle when a stream fails.
+kind = "implement"
+size = "multi-file"   # 3 source files, +196 / -49 lines
+source_repo = "https://github.com/vllm-project/vllm"
+source_change = "https://github.com/vllm-project/vllm/pull/63103"
+ai_assisted = "not declared"   # the candidates list records the PR's AI-assistance checkbox as left unticked; the commit message has no assistant co-author trailer
+review = "approved and merged by DarkLight1337 (as recorded in docs/candidates/vllm_serving.md; not re-checked against the PR page)"
+base_commit = "6044ab06099025db08188dc44ffac45268f5b3bd"
+fix_commit = "7ff608a03c8682aac2e2ec393580afeda2af5d38"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

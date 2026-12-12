@@ -1,0 +1,1665 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+..FFFFFFFFFFFFFFFFFFFFFFFFFFF                                            [100%]
+=================================== FAILURES ===================================
+_____________ test_new_options_have_documented_defaults_and_bounds _____________
+
+    def test_new_options_have_documented_defaults_and_bounds():
+        config = _scheduler_config()
+>       assert config.cache_aware_admission_window == 0
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'SchedulerConfig' object has no attribute 'cache_aware_admission_window'
+
+test_cache_aware_admission.py:95: AttributeError
+_________________ test_new_options_are_command_line_arguments __________________
+
+    def test_new_options_are_command_line_arguments():
+        from vllm.engine.arg_utils import EngineArgs
+        from vllm.utils.argparse_utils import FlexibleArgumentParser
+    
+        parser = EngineArgs.add_cli_args(FlexibleArgumentParser())
+        model = ["--model", local_model_dir()]
+    
+        args = EngineArgs.from_cli_args(parser.parse_args(model))
+>       assert args.cache_aware_admission_window == 0
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'EngineArgs' object has no attribute 'cache_aware_admission_window'
+
+test_cache_aware_admission.py:121: AttributeError
+_____________________ test_cached_prefix_is_admitted_first _____________________
+
+    def test_cached_prefix_is_admitted_first():
+>       scheduler = create_scheduler(window=4, threshold=0.0)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:144: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+_______________ test_single_free_slot_goes_to_the_cached_request _______________
+
+    def test_single_free_slot_goes_to_the_cached_request():
+        """With room for one running request, the order decides who runs at all."""
+>       scheduler = create_scheduler(window=4, threshold=0.0, max_num_seqs=1)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:155: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 1, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+_______ test_deeper_cached_prefix_first_and_arrival_order_between_equals _______
+
+    def test_deeper_cached_prefix_first_and_arrival_order_between_equals():
+>       scheduler = create_scheduler(window=8, threshold=0.0)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:178: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 8, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=8, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+______ test_only_the_first_n_waiting_requests_are_considered[1-expected0] ______
+
+window = 1, expected = ['cold-a', 'cold-b', 'warm-a', 'cold-c', 'warm-b']
+
+    @pytest.mark.parametrize(
+        "window, expected",
+        [
+            (1, ["cold-a", "cold-b", "warm-a", "cold-c", "warm-b"]),
+            (2, ["cold-a", "cold-b", "warm-a", "cold-c", "warm-b"]),
+            (3, ["warm-a", "cold-a", "cold-b", "cold-c", "warm-b"]),
+            (4, ["warm-a", "cold-a", "cold-b", "cold-c", "warm-b"]),
+            (5, ["warm-a", "warm-b", "cold-a", "cold-b", "cold-c"]),
+            (64, ["warm-a", "warm-b", "cold-a", "cold-b", "cold-c"]),
+        ],
+    )
+    def test_only_the_first_n_waiting_requests_are_considered(window, expected):
+>       scheduler = create_scheduler(window=window, threshold=0.0)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:212: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 1, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=1, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+______ test_only_the_first_n_waiting_requests_are_considered[2-expected1] ______
+
+window = 2, expected = ['cold-a', 'cold-b', 'warm-a', 'cold-c', 'warm-b']
+
+    @pytest.mark.parametrize(
+        "window, expected",
+        [
+            (1, ["cold-a", "cold-b", "warm-a", "cold-c", "warm-b"]),
+            (2, ["cold-a", "cold-b", "warm-a", "cold-c", "warm-b"]),
+            (3, ["warm-a", "cold-a", "cold-b", "cold-c", "warm-b"]),
+            (4, ["warm-a", "cold-a", "cold-b", "cold-c", "warm-b"]),
+            (5, ["warm-a", "warm-b", "cold-a", "cold-b", "cold-c"]),
+            (64, ["warm-a", "warm-b", "cold-a", "cold-b", "cold-c"]),
+        ],
+    )
+    def test_only_the_first_n_waiting_requests_are_considered(window, expected):
+>       scheduler = create_scheduler(window=window, threshold=0.0)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:212: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 2, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=2, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+______ test_only_the_first_n_waiting_requests_are_considered[3-expected2] ______
+
+window = 3, expected = ['warm-a', 'cold-a', 'cold-b', 'cold-c', 'warm-b']
+
+    @pytest.mark.parametrize(
+        "window, expected",
+        [
+            (1, ["cold-a", "cold-b", "warm-a", "cold-c", "warm-b"]),
+            (2, ["cold-a", "cold-b", "warm-a", "cold-c", "warm-b"]),
+            (3, ["warm-a", "cold-a", "cold-b", "cold-c", "warm-b"]),
+            (4, ["warm-a", "cold-a", "cold-b", "cold-c", "warm-b"]),
+            (5, ["warm-a", "warm-b", "cold-a", "cold-b", "cold-c"]),
+            (64, ["warm-a", "warm-b", "cold-a", "cold-b", "cold-c"]),
+        ],
+    )
+    def test_only_the_first_n_waiting_requests_are_considered(window, expected):
+>       scheduler = create_scheduler(window=window, threshold=0.0)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:212: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 3, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=3, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+______ test_only_the_first_n_waiting_requests_are_considered[4-expected3] ______
+
+window = 4, expected = ['warm-a', 'cold-a', 'cold-b', 'cold-c', 'warm-b']
+
+    @pytest.mark.parametrize(
+        "window, expected",
+        [
+            (1, ["cold-a", "cold-b", "warm-a", "cold-c", "warm-b"]),
+            (2, ["cold-a", "cold-b", "warm-a", "cold-c", "warm-b"]),
+            (3, ["warm-a", "cold-a", "cold-b", "cold-c", "warm-b"]),
+            (4, ["warm-a", "cold-a", "cold-b", "cold-c", "warm-b"]),
+            (5, ["warm-a", "warm-b", "cold-a", "cold-b", "cold-c"]),
+            (64, ["warm-a", "warm-b", "cold-a", "cold-b", "cold-c"]),
+        ],
+    )
+    def test_only_the_first_n_waiting_requests_are_considered(window, expected):
+>       scheduler = create_scheduler(window=window, threshold=0.0)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:212: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+______ test_only_the_first_n_waiting_requests_are_considered[5-expected4] ______
+
+window = 5, expected = ['warm-a', 'warm-b', 'cold-a', 'cold-b', 'cold-c']
+
+    @pytest.mark.parametrize(
+        "window, expected",
+        [
+            (1, ["cold-a", "cold-b", "warm-a", "cold-c", "warm-b"]),
+            (2, ["cold-a", "cold-b", "warm-a", "cold-c", "warm-b"]),
+            (3, ["warm-a", "cold-a", "cold-b", "cold-c", "warm-b"]),
+            (4, ["warm-a", "cold-a", "cold-b", "cold-c", "warm-b"]),
+            (5, ["warm-a", "warm-b", "cold-a", "cold-b", "cold-c"]),
+            (64, ["warm-a", "warm-b", "cold-a", "cold-b", "cold-c"]),
+        ],
+    )
+    def test_only_the_first_n_waiting_requests_are_considered(window, expected):
+>       scheduler = create_scheduler(window=window, threshold=0.0)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:212: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 5, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=5, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+_____ test_only_the_first_n_waiting_requests_are_considered[64-expected5] ______
+
+window = 64, expected = ['warm-a', 'warm-b', 'cold-a', 'cold-b', 'cold-c']
+
+    @pytest.mark.parametrize(
+        "window, expected",
+        [
+            (1, ["cold-a", "cold-b", "warm-a", "cold-c", "warm-b"]),
+            (2, ["cold-a", "cold-b", "warm-a", "cold-c", "warm-b"]),
+            (3, ["warm-a", "cold-a", "cold-b", "cold-c", "warm-b"]),
+            (4, ["warm-a", "cold-a", "cold-b", "cold-c", "warm-b"]),
+            (5, ["warm-a", "warm-b", "cold-a", "cold-b", "cold-c"]),
+            (64, ["warm-a", "warm-b", "cold-a", "cold-b", "cold-c"]),
+        ],
+    )
+    def test_only_the_first_n_waiting_requests_are_considered(window, expected):
+>       scheduler = create_scheduler(window=window, threshold=0.0)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:212: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 64, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=64, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+____________ test_usage_threshold_with_a_busy_cache[0.0-expected0] _____________
+
+threshold = 0.0, expected = ['warm', 'cold']
+
+    @pytest.mark.parametrize(
+        "threshold, expected",
+        [
+            (0.0, ["warm", "cold"]),
+            (0.5, ["warm", "cold"]),
+            (None, ["warm", "cold"]),  # option not given: default 0.5
+            (0.9, ["cold", "warm"]),
+            (1.0, ["cold", "warm"]),
+        ],
+    )
+    def test_usage_threshold_with_a_busy_cache(threshold, expected):
+>       scheduler = _scheduler_with_65_percent_usage(window=4, threshold=threshold)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:250: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_cache_aware_admission.py:230: in _scheduler_with_65_percent_usage
+    scheduler = create_scheduler(num_blocks=21, **options)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 21
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+____________ test_usage_threshold_with_a_busy_cache[0.5-expected1] _____________
+
+threshold = 0.5, expected = ['warm', 'cold']
+
+    @pytest.mark.parametrize(
+        "threshold, expected",
+        [
+            (0.0, ["warm", "cold"]),
+            (0.5, ["warm", "cold"]),
+            (None, ["warm", "cold"]),  # option not given: default 0.5
+            (0.9, ["cold", "warm"]),
+            (1.0, ["cold", "warm"]),
+        ],
+    )
+    def test_usage_threshold_with_a_busy_cache(threshold, expected):
+>       scheduler = _scheduler_with_65_percent_usage(window=4, threshold=threshold)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:250: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_cache_aware_admission.py:230: in _scheduler_with_65_percent_usage
+    scheduler = create_scheduler(num_blocks=21, **options)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.5, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 21
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.5, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+____________ test_usage_threshold_with_a_busy_cache[None-expected2] ____________
+
+threshold = None, expected = ['warm', 'cold']
+
+    @pytest.mark.parametrize(
+        "threshold, expected",
+        [
+            (0.0, ["warm", "cold"]),
+            (0.5, ["warm", "cold"]),
+            (None, ["warm", "cold"]),  # option not given: default 0.5
+            (0.9, ["cold", "warm"]),
+            (1.0, ["cold", "warm"]),
+        ],
+    )
+    def test_usage_threshold_with_a_busy_cache(threshold, expected):
+>       scheduler = _scheduler_with_65_percent_usage(window=4, threshold=threshold)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:250: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_cache_aware_admission.py:230: in _scheduler_with_65_percent_usage
+    scheduler = create_scheduler(num_blocks=21, **options)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = None, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 21
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 1 validation error for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+____________ test_usage_threshold_with_a_busy_cache[0.9-expected3] _____________
+
+threshold = 0.9, expected = ['cold', 'warm']
+
+    @pytest.mark.parametrize(
+        "threshold, expected",
+        [
+            (0.0, ["warm", "cold"]),
+            (0.5, ["warm", "cold"]),
+            (None, ["warm", "cold"]),  # option not given: default 0.5
+            (0.9, ["cold", "warm"]),
+            (1.0, ["cold", "warm"]),
+        ],
+    )
+    def test_usage_threshold_with_a_busy_cache(threshold, expected):
+>       scheduler = _scheduler_with_65_percent_usage(window=4, threshold=threshold)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:250: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_cache_aware_admission.py:230: in _scheduler_with_65_percent_usage
+    scheduler = create_scheduler(num_blocks=21, **options)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.9, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 21
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.9, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+____________ test_usage_threshold_with_a_busy_cache[1.0-expected4] _____________
+
+threshold = 1.0, expected = ['cold', 'warm']
+
+    @pytest.mark.parametrize(
+        "threshold, expected",
+        [
+            (0.0, ["warm", "cold"]),
+            (0.5, ["warm", "cold"]),
+            (None, ["warm", "cold"]),  # option not given: default 0.5
+            (0.9, ["cold", "warm"]),
+            (1.0, ["cold", "warm"]),
+        ],
+    )
+    def test_usage_threshold_with_a_busy_cache(threshold, expected):
+>       scheduler = _scheduler_with_65_percent_usage(window=4, threshold=threshold)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:250: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_cache_aware_admission.py:230: in _scheduler_with_65_percent_usage
+    scheduler = create_scheduler(num_blocks=21, **options)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 1.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 21
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=1.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+________ test_usage_threshold_with_an_almost_empty_cache[0.0-expected0] ________
+
+threshold = 0.0, expected = ['warm', 'cold']
+
+    @pytest.mark.parametrize(
+        "threshold, expected",
+        [
+            (0.0, ["warm", "cold"]),
+            (None, ["cold", "warm"]),  # default 0.5: an almost empty cache is below it
+            (0.5, ["cold", "warm"]),
+        ],
+    )
+    def test_usage_threshold_with_an_almost_empty_cache(threshold, expected):
+>       scheduler = create_scheduler(window=4, threshold=threshold)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:266: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+_______ test_usage_threshold_with_an_almost_empty_cache[None-expected1] ________
+
+threshold = None, expected = ['cold', 'warm']
+
+    @pytest.mark.parametrize(
+        "threshold, expected",
+        [
+            (0.0, ["warm", "cold"]),
+            (None, ["cold", "warm"]),  # default 0.5: an almost empty cache is below it
+            (0.5, ["cold", "warm"]),
+        ],
+    )
+    def test_usage_threshold_with_an_almost_empty_cache(threshold, expected):
+>       scheduler = create_scheduler(window=4, threshold=threshold)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:266: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = None, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 1 validation error for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+________ test_usage_threshold_with_an_almost_empty_cache[0.5-expected2] ________
+
+threshold = 0.5, expected = ['cold', 'warm']
+
+    @pytest.mark.parametrize(
+        "threshold, expected",
+        [
+            (0.0, ["warm", "cold"]),
+            (None, ["cold", "warm"]),  # default 0.5: an almost empty cache is below it
+            (0.5, ["cold", "warm"]),
+        ],
+    )
+    def test_usage_threshold_with_an_almost_empty_cache(threshold, expected):
+>       scheduler = create_scheduler(window=4, threshold=threshold)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:266: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.5, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.5, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+________________ test_cached_prefix_is_protected_from_eviction _________________
+
+    def test_cached_prefix_is_protected_from_eviction():
+        """Same situation as the second test of this file, option on: the warm
+        request goes first and is admitted against its cached prefix."""
+>       scheduler = create_scheduler(window=4, threshold=0.0, num_blocks=5)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:278: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 5
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+________ test_blocked_request_keeps_its_place_and_nothing_moves_past_it ________
+
+    def test_blocked_request_keeps_its_place_and_nothing_moves_past_it():
+        """Queue: cold, blocked, warm, tail. `blocked` is waiting for something
+        else (here: a grammar) and cannot start yet. Only `cold` and `warm` may
+        change places; `blocked` stays second, so once it becomes ready it is
+        still ahead of `cold`."""
+>       scheduler = create_scheduler(window=4, threshold=0.0, max_num_seqs=1)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:292: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 1, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+__________ test_blocked_request_at_the_head_is_not_overtaken_for_good __________
+
+    def test_blocked_request_at_the_head_is_not_overtaken_for_good():
+        """Queue: blocked, cold, warm. While `blocked` cannot start, `warm` is
+        admitted ahead of `cold`. `blocked` is still first in line afterwards."""
+>       scheduler = create_scheduler(window=4, threshold=0.0, max_num_seqs=1)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:323: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 1, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+________________ test_blocked_requests_count_towards_the_window ________________
+
+    def test_blocked_requests_count_towards_the_window():
+        """Queue: blocked, cold, warm with a window of 2: the window covers
+        `blocked` and `cold`, so `warm` is outside it."""
+>       scheduler = create_scheduler(window=2, threshold=0.0)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:349: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 2, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=2, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+__________________ test_looking_at_the_queue_changes_nothing ___________________
+
+    def test_looking_at_the_queue_changes_nothing():
+        """A request that is looked at but not admitted must hold no blocks, must
+        not be counted in the prefix cache statistics, and its cached prefix must
+        still be there when its turn comes."""
+>       scheduler = create_scheduler(window=4, threshold=0.0, max_num_seqs=1)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:368: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 1, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+___________________ test_priority_policy_ignores_the_option ____________________
+
+    def test_priority_policy_ignores_the_option():
+>       scheduler = create_scheduler(window=4, threshold=0.0, policy="priority")
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:406: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.0, enable_prefix_caching = True, policy = 'priority'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+________________ test_option_without_prefix_caching_is_harmless ________________
+
+    def test_option_without_prefix_caching_is_harmless():
+>       scheduler = create_scheduler(window=4, threshold=0.0, enable_prefix_caching=False)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_cache_aware_admission.py:421: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.0, enable_prefix_caching = False, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = None
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+_______________ test_option_works_with_a_state_space_model_cache _______________
+
+    def test_option_works_with_a_state_space_model_cache():
+        """A cache group that is not ordinary attention (here a Mamba state cache)
+        must not make the scheduler fail when the option is on."""
+>       scheduler = create_scheduler(
+            window=4,
+            threshold=0.0,
+            kv_cache_spec=MambaSpec(
+                block_size=16,
+                shapes=((1, 1),),
+                dtypes=(torch.float32,),
+                mamba_cache_mode="align",
+            ),
+        )
+
+test_cache_aware_admission.py:433: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+window = 4, threshold = 0.0, enable_prefix_caching = True, policy = 'fcfs'
+max_num_seqs = 16, max_num_batched_tokens = 8192, num_blocks = 10000
+kv_cache_spec = MambaSpec(block_size=16, dcp_sharded=False, block_stride_alignment=None, is_draft=False, shapes=((1, 1),), dtypes=(tor..._prefill_checkpoint_blocks=0, prefill_checkpoint_alignment=None, num_heads=1, tokens_per_state=-1, tp_replicated=False)
+
+    def create_scheduler(
+        window: int | None = None,
+        threshold: float | None = None,
+        enable_prefix_caching: bool = True,
+        policy: str = "fcfs",
+        max_num_seqs: int = 16,
+        max_num_batched_tokens: int = 8192,
+        num_blocks: int = 10000,
+        kv_cache_spec=None,
+    ) -> Scheduler:
+        """`window` / `threshold` are the two new options. When one is None it is
+        not passed at all, so the scheduler runs with that option's default."""
+        model_config = ModelConfig(
+            model=local_model_dir(),
+            trust_remote_code=True,
+            dtype="float16",
+            seed=42,
+            skip_tokenizer_init=True,
+        )
+        new_options = {}
+        if window is not None:
+            new_options["cache_aware_admission_window"] = window
+        if threshold is not None:
+            new_options["cache_aware_admission_threshold"] = threshold
+>       scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+            max_num_batched_tokens=max_num_batched_tokens,
+            max_model_len=max_num_batched_tokens,
+            enable_chunked_prefill=True,
+            is_encoder_decoder=model_config.is_encoder_decoder,
+            watermark=0.0,
+            policy=policy,
+            **new_options,
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SchedulerConfig
+E       cache_aware_admission_window
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=4, input_type=int]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+E       cache_aware_admission_threshold
+E         Unexpected keyword argument [type=unexpected_keyword_argument, input_value=0.0, input_type=float]
+E           For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
+
+sched_helpers.py:102: ValidationError
+=========================== short test summary info ============================
+FAILED test_cache_aware_admission.py::test_new_options_have_documented_defaults_and_bounds
+FAILED test_cache_aware_admission.py::test_new_options_are_command_line_arguments
+FAILED test_cache_aware_admission.py::test_cached_prefix_is_admitted_first - ...
+FAILED test_cache_aware_admission.py::test_single_free_slot_goes_to_the_cached_request
+FAILED test_cache_aware_admission.py::test_deeper_cached_prefix_first_and_arrival_order_between_equals
+FAILED test_cache_aware_admission.py::test_only_the_first_n_waiting_requests_are_considered[1-expected0]
+FAILED test_cache_aware_admission.py::test_only_the_first_n_waiting_requests_are_considered[2-expected1]
+FAILED test_cache_aware_admission.py::test_only_the_first_n_waiting_requests_are_considered[3-expected2]
+FAILED test_cache_aware_admission.py::test_only_the_first_n_waiting_requests_are_considered[4-expected3]
+FAILED test_cache_aware_admission.py::test_only_the_first_n_waiting_requests_are_considered[5-expected4]
+FAILED test_cache_aware_admission.py::test_only_the_first_n_waiting_requests_are_considered[64-expected5]
+FAILED test_cache_aware_admission.py::test_usage_threshold_with_a_busy_cache[0.0-expected0]
+FAILED test_cache_aware_admission.py::test_usage_threshold_with_a_busy_cache[0.5-expected1]
+FAILED test_cache_aware_admission.py::test_usage_threshold_with_a_busy_cache[None-expected2]
+FAILED test_cache_aware_admission.py::test_usage_threshold_with_a_busy_cache[0.9-expected3]
+FAILED test_cache_aware_admission.py::test_usage_threshold_with_a_busy_cache[1.0-expected4]
+FAILED test_cache_aware_admission.py::test_usage_threshold_with_an_almost_empty_cache[0.0-expected0]
+FAILED test_cache_aware_admission.py::test_usage_threshold_with_an_almost_empty_cache[None-expected1]
+FAILED test_cache_aware_admission.py::test_usage_threshold_with_an_almost_empty_cache[0.5-expected2]
+FAILED test_cache_aware_admission.py::test_cached_prefix_is_protected_from_eviction
+FAILED test_cache_aware_admission.py::test_blocked_request_keeps_its_place_and_nothing_moves_past_it
+FAILED test_cache_aware_admission.py::test_blocked_request_at_the_head_is_not_overtaken_for_good
+FAILED test_cache_aware_admission.py::test_blocked_requests_count_towards_the_window
+FAILED test_cache_aware_admission.py::test_looking_at_the_queue_changes_nothing
+FAILED test_cache_aware_admission.py::test_priority_policy_ignores_the_option
+FAILED test_cache_aware_admission.py::test_option_without_prefix_caching_is_harmless
+FAILED test_cache_aware_admission.py::test_option_works_with_a_state_space_model_cache
+27 failed, 2 passed in 34.85s

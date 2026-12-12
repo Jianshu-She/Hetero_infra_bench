@@ -1,0 +1,13 @@
+id = "sglang-stream-multi-tool-call-chunk"
+layer = "inference serving"
+kind = "debug"
+size = "multi-file"   # 5 source files in one module group, +185 / -152 lines (about 100 of each are one re-indented block)
+source_repo = "https://github.com/sgl-project/sglang"
+source_change = "https://github.com/sgl-project/sglang/pull/50615"
+ai_assisted = "not declared. Checked on the squash commit only: author Yibo Liu, one trailer 'Co-authored-by: hnyls2002' (a person, an SGLang maintainer), no text naming a model or coding agent. The pull request description was not read. Undeclared help cannot be excluded."
+review = "none on record; the author is an outside contributor and the change was merged by maintainer hnyls2002, who is also listed as co-author (taken from docs/candidates/sglang_serving.md, not re-fetched)"
+base_commit = "357c4b639db30011bdbbb81969aa81fd3d7d6690"
+fix_commit = "5ceb14e1adb8294fcf15cf527338cbeef92acbf4"
+hardware_required = "cpu"
+check = "tests"
+validated = "yes"

@@ -1,0 +1,71 @@
+diff --git a/vllm/v1/structured_output/__init__.py b/vllm/v1/structured_output/__init__.py
+index d0ec080d84..5b670add7e 100644
+--- a/vllm/v1/structured_output/__init__.py
++++ b/vllm/v1/structured_output/__init__.py
+@@ -294,6 +294,7 @@ class StructuredOutputManager:
+                 detect_reasoning_end = reasoner is not None
+                 simulated_buf: list[int] | None = None
+                 history_len = 0
++                stateless = reasoner is not None and self._marker_only(reasoner)
+ 
+                 state_advancements = 0
+                 post_reasoning_end_in_window = False
+@@ -309,12 +310,18 @@ class StructuredOutputManager:
+                         and reasoner is not None
+                         and not apply_bitmask
+                     ):
+-                        if simulated_buf is None:
+-                            history = list(request.all_token_ids)
+-                            history_len = len(history)
+-                            simulated_buf = history + list(req_tokens)
+-                        simulated = simulated_buf[: history_len + i + 1]
+-                        if reasoner.is_reasoning_end_streaming(simulated, [token]):
++                        if stateless:
++                            fired = reasoner.is_reasoning_end([token])
++                        else:
++                            if simulated_buf is None:
++                                history = list(request.all_token_ids)
++                                history_len = len(history)
++                                simulated_buf = history + list(req_tokens)
++                            simulated = simulated_buf[: history_len + i + 1]
++                            fired = reasoner.is_reasoning_end_streaming(
++                                simulated, [token]
++                            )
++                        if fired:
+                             # Reasoning ended mid-window. Constrain the rest
+                             # of the window via bitmask. Skip grammar advance
+                             # through the marker (it is reasoning content);
+@@ -440,6 +447,17 @@ class StructuredOutputManager:
+                 else max(len(all_token_ids) + delta_from, 0)
+             )
+             delta_ids = itertools.islice(all_token_ids, start, None)
++        if self._marker_only(reasoner):
++            if new_token_ids:
++                fresh = new_token_ids
++            else:
++                fresh = [all_token_ids[i] for i in range(start, len(all_token_ids))]
++            for pos, tok in enumerate(fresh):
++                if reasoner.is_reasoning_end([tok]):
++                    structured_req.reasoning_ended = True
++                    structured_req.reasoning_end_token_index = start + pos
++                    return True
++            return False
+         if reasoner.is_reasoning_end_streaming(all_token_ids, delta_ids):
+             structured_req.reasoning_ended = True
+ 
+@@ -451,6 +469,15 @@ class StructuredOutputManager:
+ 
+         return False
+ 
++    @staticmethod
++    def _marker_only(reasoner) -> bool:
++        """True for engine-based parsers whose reasoning end is one token id,
++        so a single token can be judged without any earlier context."""
++        if not getattr(reasoner, "engine_based_streaming", False):
++            return False
++        engine = getattr(reasoner, "_parser_engine", None)
++        return getattr(engine, "_reasoning_end_token_id", None) is not None
++
+     @staticmethod
+     def _find_reasoning_end_index(
+         reasoner: "ReasoningParser", all_token_ids: Sequence[int], start: int

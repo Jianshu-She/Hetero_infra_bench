@@ -1,0 +1,556 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+......FFFFFF....FFFF..........FFFFFFF.FFF.FF.................            [100%]
+=================================== FAILURES ===================================
+________________ test_advance_new_tokens_cost[marker_in_middle] ________________
+
+case = 'marker_in_middle'
+
+    @pytest.mark.parametrize("case", ADVANCE_CASES)
+    def test_advance_new_tokens_cost(case):
+        new, want, offset, want_trim = ADVANCE_CASES[case]
+        for n in (LARGE, SMALL):
+            result, ended, index, trimmed, reads = advance_with_new_tokens(
+                n, new, counting=True
+            )
+            assert bool(result) is want
+            assert bool(ended) is want
+            assert index == (None if offset is None else n + offset)
+            assert trimmed == want_trim
+>           assert reads <= budget(len(new)), (
+                f"history of {n + len(new)} tokens, step of {len(new)} new tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200004 tokens, step of 4 new tokens: 400007 elements of the history were read
+E           assert 400007 <= 24
+E            +  where 24 = budget(4)
+E            +    where 4 = len([9, 198, 201, 31])
+
+test_reasoning_scan_cost.py:121: AssertionError
+__________________ test_advance_new_tokens_cost[marker_first] __________________
+
+case = 'marker_first'
+
+    @pytest.mark.parametrize("case", ADVANCE_CASES)
+    def test_advance_new_tokens_cost(case):
+        new, want, offset, want_trim = ADVANCE_CASES[case]
+        for n in (LARGE, SMALL):
+            result, ended, index, trimmed, reads = advance_with_new_tokens(
+                n, new, counting=True
+            )
+            assert bool(result) is want
+            assert bool(ended) is want
+            assert index == (None if offset is None else n + offset)
+            assert trimmed == want_trim
+>           assert reads <= budget(len(new)), (
+                f"history of {n + len(new)} tokens, step of {len(new)} new tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200003 tokens, step of 3 new tokens: 400004 elements of the history were read
+E           assert 400004 <= 20
+E            +  where 20 = budget(3)
+E            +    where 3 = len([201, 31, 32])
+
+test_reasoning_scan_cost.py:121: AssertionError
+__________________ test_advance_new_tokens_cost[marker_last] ___________________
+
+case = 'marker_last'
+
+    @pytest.mark.parametrize("case", ADVANCE_CASES)
+    def test_advance_new_tokens_cost(case):
+        new, want, offset, want_trim = ADVANCE_CASES[case]
+        for n in (LARGE, SMALL):
+            result, ended, index, trimmed, reads = advance_with_new_tokens(
+                n, new, counting=True
+            )
+            assert bool(result) is want
+            assert bool(ended) is want
+            assert index == (None if offset is None else n + offset)
+            assert trimmed == want_trim
+>           assert reads <= budget(len(new)), (
+                f"history of {n + len(new)} tokens, step of {len(new)} new tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200003 tokens, step of 3 new tokens: 400006 elements of the history were read
+E           assert 400006 <= 20
+E            +  where 20 = budget(3)
+E            +    where 3 = len([9, 9, 201])
+
+test_reasoning_scan_cost.py:121: AssertionError
+__________________ test_advance_new_tokens_cost[marker_alone] __________________
+
+case = 'marker_alone'
+
+    @pytest.mark.parametrize("case", ADVANCE_CASES)
+    def test_advance_new_tokens_cost(case):
+        new, want, offset, want_trim = ADVANCE_CASES[case]
+        for n in (LARGE, SMALL):
+            result, ended, index, trimmed, reads = advance_with_new_tokens(
+                n, new, counting=True
+            )
+            assert bool(result) is want
+            assert bool(ended) is want
+            assert index == (None if offset is None else n + offset)
+            assert trimmed == want_trim
+>           assert reads <= budget(len(new)), (
+                f"history of {n + len(new)} tokens, step of {len(new)} new tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200001 tokens, step of 1 new tokens: 400002 elements of the history were read
+E           assert 400002 <= 12
+E            +  where 12 = budget(1)
+E            +    where 1 = len([201])
+
+test_reasoning_scan_cost.py:121: AssertionError
+___________________ test_advance_new_tokens_cost[no_marker] ____________________
+
+case = 'no_marker'
+
+    @pytest.mark.parametrize("case", ADVANCE_CASES)
+    def test_advance_new_tokens_cost(case):
+        new, want, offset, want_trim = ADVANCE_CASES[case]
+        for n in (LARGE, SMALL):
+            result, ended, index, trimmed, reads = advance_with_new_tokens(
+                n, new, counting=True
+            )
+            assert bool(result) is want
+            assert bool(ended) is want
+            assert index == (None if offset is None else n + offset)
+            assert trimmed == want_trim
+>           assert reads <= budget(len(new)), (
+                f"history of {n + len(new)} tokens, step of {len(new)} new tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200003 tokens, step of 3 new tokens: 200003 elements of the history were read
+E           assert 200003 <= 20
+E            +  where 20 = budget(3)
+E            +    where 3 = len([9, 198, 271])
+
+test_reasoning_scan_cost.py:121: AssertionError
+______________ test_advance_new_tokens_cost[no_marker_one_token] _______________
+
+case = 'no_marker_one_token'
+
+    @pytest.mark.parametrize("case", ADVANCE_CASES)
+    def test_advance_new_tokens_cost(case):
+        new, want, offset, want_trim = ADVANCE_CASES[case]
+        for n in (LARGE, SMALL):
+            result, ended, index, trimmed, reads = advance_with_new_tokens(
+                n, new, counting=True
+            )
+            assert bool(result) is want
+            assert bool(ended) is want
+            assert index == (None if offset is None else n + offset)
+            assert trimmed == want_trim
+>           assert reads <= budget(len(new)), (
+                f"history of {n + len(new)} tokens, step of {len(new)} new tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200001 tokens, step of 1 new tokens: 200001 elements of the history were read
+E           assert 200001 <= 12
+E            +  where 12 = budget(1)
+E            +    where 1 = len([9])
+
+test_reasoning_scan_cost.py:121: AssertionError
+____________ test_advance_placeholder_window_cost[marker_then_one] _____________
+
+case = 'marker_then_one'
+
+    @pytest.mark.parametrize("case", NO_NEW_CASES)
+    def test_advance_placeholder_window_cost(case):
+        tail, placeholders, want, offset = NO_NEW_CASES[case]
+        for n in (LARGE, SMALL):
+            result, ended, index, reads = advance_without_new_tokens(
+                n, tail, placeholders, counting=True
+            )
+            assert bool(result) is want
+            assert bool(ended) is want
+            assert index == (None if offset is None else n + offset)
+>           assert reads <= budget(placeholders), (
+                f"history of {n + len(tail)} tokens, window of {placeholders} "
+                f"tokens: {reads} elements of the history were read"
+            )
+E           AssertionError: history of 200002 tokens, window of 2 tokens: 400003 elements of the history were read
+E           assert 400003 <= 16
+E            +  where 16 = budget(2)
+
+test_reasoning_scan_cost.py:173: AssertionError
+____________ test_advance_placeholder_window_cost[marker_is_newest] ____________
+
+case = 'marker_is_newest'
+
+    @pytest.mark.parametrize("case", NO_NEW_CASES)
+    def test_advance_placeholder_window_cost(case):
+        tail, placeholders, want, offset = NO_NEW_CASES[case]
+        for n in (LARGE, SMALL):
+            result, ended, index, reads = advance_without_new_tokens(
+                n, tail, placeholders, counting=True
+            )
+            assert bool(result) is want
+            assert bool(ended) is want
+            assert index == (None if offset is None else n + offset)
+>           assert reads <= budget(placeholders), (
+                f"history of {n + len(tail)} tokens, window of {placeholders} "
+                f"tokens: {reads} elements of the history were read"
+            )
+E           AssertionError: history of 200002 tokens, window of 2 tokens: 400004 elements of the history were read
+E           assert 400004 <= 16
+E            +  where 16 = budget(2)
+
+test_reasoning_scan_cost.py:173: AssertionError
+_____________ test_advance_placeholder_window_cost[marker_single] ______________
+
+case = 'marker_single'
+
+    @pytest.mark.parametrize("case", NO_NEW_CASES)
+    def test_advance_placeholder_window_cost(case):
+        tail, placeholders, want, offset = NO_NEW_CASES[case]
+        for n in (LARGE, SMALL):
+            result, ended, index, reads = advance_without_new_tokens(
+                n, tail, placeholders, counting=True
+            )
+            assert bool(result) is want
+            assert bool(ended) is want
+            assert index == (None if offset is None else n + offset)
+>           assert reads <= budget(placeholders), (
+                f"history of {n + len(tail)} tokens, window of {placeholders} "
+                f"tokens: {reads} elements of the history were read"
+            )
+E           AssertionError: history of 200001 tokens, window of 1 tokens: 400002 elements of the history were read
+E           assert 400002 <= 12
+E            +  where 12 = budget(1)
+
+test_reasoning_scan_cost.py:173: AssertionError
+_______________ test_advance_placeholder_window_cost[no_marker] ________________
+
+case = 'no_marker'
+
+    @pytest.mark.parametrize("case", NO_NEW_CASES)
+    def test_advance_placeholder_window_cost(case):
+        tail, placeholders, want, offset = NO_NEW_CASES[case]
+        for n in (LARGE, SMALL):
+            result, ended, index, reads = advance_without_new_tokens(
+                n, tail, placeholders, counting=True
+            )
+            assert bool(result) is want
+            assert bool(ended) is want
+            assert index == (None if offset is None else n + offset)
+>           assert reads <= budget(placeholders), (
+                f"history of {n + len(tail)} tokens, window of {placeholders} "
+                f"tokens: {reads} elements of the history were read"
+            )
+E           AssertionError: history of 200003 tokens, window of 3 tokens: 200003 elements of the history were read
+E           assert 200003 <= 20
+E            +  where 20 = budget(3)
+
+test_reasoning_scan_cost.py:173: AssertionError
+_____________________ test_bitmask_drafts_cost[no_marker] ______________________
+
+case = 'no_marker'
+
+    @pytest.mark.parametrize("case", BITMASK_CASES)
+    def test_bitmask_drafts_cost(case):
+        drafts, _ = BITMASK_CASES[case]
+        for n in (LARGE, SMALL):
+            rows, accepted, ended, index, reads = bitmask_for_drafts(
+                n, drafts, counting=True
+            )
+            check_bitmask_outcome(case, rows, accepted, ended, index)
+>           assert reads <= budget(len(drafts)), (
+                f"history of {n} tokens, {len(drafts)} draft tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200000 tokens, 4 draft tokens: 200000 elements of the history were read
+E           assert 200000 <= 24
+E            +  where 24 = budget(4)
+E            +    where 4 = len([9, 9, 9, 9])
+
+test_reasoning_scan_cost.py:260: AssertionError
+_________________ test_bitmask_drafts_cost[marker_then_valid] __________________
+
+case = 'marker_then_valid'
+
+    @pytest.mark.parametrize("case", BITMASK_CASES)
+    def test_bitmask_drafts_cost(case):
+        drafts, _ = BITMASK_CASES[case]
+        for n in (LARGE, SMALL):
+            rows, accepted, ended, index, reads = bitmask_for_drafts(
+                n, drafts, counting=True
+            )
+            check_bitmask_outcome(case, rows, accepted, ended, index)
+>           assert reads <= budget(len(drafts)), (
+                f"history of {n} tokens, {len(drafts)} draft tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200000 tokens, 4 draft tokens: 200000 elements of the history were read
+E           assert 200000 <= 24
+E            +  where 24 = budget(4)
+E            +    where 4 = len([9, 201, 31, 32])
+
+test_reasoning_scan_cost.py:260: AssertionError
+___________ test_bitmask_drafts_cost[marker_then_valid_then_padding] ___________
+
+case = 'marker_then_valid_then_padding'
+
+    @pytest.mark.parametrize("case", BITMASK_CASES)
+    def test_bitmask_drafts_cost(case):
+        drafts, _ = BITMASK_CASES[case]
+        for n in (LARGE, SMALL):
+            rows, accepted, ended, index, reads = bitmask_for_drafts(
+                n, drafts, counting=True
+            )
+            check_bitmask_outcome(case, rows, accepted, ended, index)
+>           assert reads <= budget(len(drafts)), (
+                f"history of {n} tokens, {len(drafts)} draft tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200000 tokens, 4 draft tokens: 200000 elements of the history were read
+E           assert 200000 <= 24
+E            +  where 24 = budget(4)
+E            +    where 4 = len([9, 201, 31, -1])
+
+test_reasoning_scan_cost.py:260: AssertionError
+____________________ test_bitmask_drafts_cost[marker_first] ____________________
+
+case = 'marker_first'
+
+    @pytest.mark.parametrize("case", BITMASK_CASES)
+    def test_bitmask_drafts_cost(case):
+        drafts, _ = BITMASK_CASES[case]
+        for n in (LARGE, SMALL):
+            rows, accepted, ended, index, reads = bitmask_for_drafts(
+                n, drafts, counting=True
+            )
+            check_bitmask_outcome(case, rows, accepted, ended, index)
+>           assert reads <= budget(len(drafts)), (
+                f"history of {n} tokens, {len(drafts)} draft tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200000 tokens, 4 draft tokens: 200000 elements of the history were read
+E           assert 200000 <= 24
+E            +  where 24 = budget(4)
+E            +    where 4 = len([201, 31, 32, 33])
+
+test_reasoning_scan_cost.py:260: AssertionError
+____________________ test_bitmask_drafts_cost[marker_last] _____________________
+
+case = 'marker_last'
+
+    @pytest.mark.parametrize("case", BITMASK_CASES)
+    def test_bitmask_drafts_cost(case):
+        drafts, _ = BITMASK_CASES[case]
+        for n in (LARGE, SMALL):
+            rows, accepted, ended, index, reads = bitmask_for_drafts(
+                n, drafts, counting=True
+            )
+            check_bitmask_outcome(case, rows, accepted, ended, index)
+>           assert reads <= budget(len(drafts)), (
+                f"history of {n} tokens, {len(drafts)} draft tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200000 tokens, 4 draft tokens: 200000 elements of the history were read
+E           assert 200000 <= 24
+E            +  where 24 = budget(4)
+E            +    where 4 = len([9, 9, 9, 201])
+
+test_reasoning_scan_cost.py:260: AssertionError
+_____________ test_bitmask_drafts_cost[marker_then_rejected_draft] _____________
+
+case = 'marker_then_rejected_draft'
+
+    @pytest.mark.parametrize("case", BITMASK_CASES)
+    def test_bitmask_drafts_cost(case):
+        drafts, _ = BITMASK_CASES[case]
+        for n in (LARGE, SMALL):
+            rows, accepted, ended, index, reads = bitmask_for_drafts(
+                n, drafts, counting=True
+            )
+            check_bitmask_outcome(case, rows, accepted, ended, index)
+>           assert reads <= budget(len(drafts)), (
+                f"history of {n} tokens, {len(drafts)} draft tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200000 tokens, 4 draft tokens: 200000 elements of the history were read
+E           assert 200000 <= 24
+E            +  where 24 = budget(4)
+E            +    where 4 = len([9, 201, 77, 31])
+
+test_reasoning_scan_cost.py:260: AssertionError
+________________ test_bitmask_drafts_cost[marker_then_padding] _________________
+
+case = 'marker_then_padding'
+
+    @pytest.mark.parametrize("case", BITMASK_CASES)
+    def test_bitmask_drafts_cost(case):
+        drafts, _ = BITMASK_CASES[case]
+        for n in (LARGE, SMALL):
+            rows, accepted, ended, index, reads = bitmask_for_drafts(
+                n, drafts, counting=True
+            )
+            check_bitmask_outcome(case, rows, accepted, ended, index)
+>           assert reads <= budget(len(drafts)), (
+                f"history of {n} tokens, {len(drafts)} draft tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200000 tokens, 4 draft tokens: 200000 elements of the history were read
+E           assert 200000 <= 24
+E            +  where 24 = budget(4)
+E            +    where 4 = len([201, -1, -1, -1])
+
+test_reasoning_scan_cost.py:260: AssertionError
+__________________ test_bitmask_drafts_cost[one_draft_marker] __________________
+
+case = 'one_draft_marker'
+
+    @pytest.mark.parametrize("case", BITMASK_CASES)
+    def test_bitmask_drafts_cost(case):
+        drafts, _ = BITMASK_CASES[case]
+        for n in (LARGE, SMALL):
+            rows, accepted, ended, index, reads = bitmask_for_drafts(
+                n, drafts, counting=True
+            )
+            check_bitmask_outcome(case, rows, accepted, ended, index)
+>           assert reads <= budget(len(drafts)), (
+                f"history of {n} tokens, {len(drafts)} draft tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200000 tokens, 1 draft tokens: 200000 elements of the history were read
+E           assert 200000 <= 12
+E            +  where 12 = budget(1)
+E            +    where 1 = len([201])
+
+test_reasoning_scan_cost.py:260: AssertionError
+____________________ test_bitmask_drafts_cost[eight_drafts] ____________________
+
+case = 'eight_drafts'
+
+    @pytest.mark.parametrize("case", BITMASK_CASES)
+    def test_bitmask_drafts_cost(case):
+        drafts, _ = BITMASK_CASES[case]
+        for n in (LARGE, SMALL):
+            rows, accepted, ended, index, reads = bitmask_for_drafts(
+                n, drafts, counting=True
+            )
+            check_bitmask_outcome(case, rows, accepted, ended, index)
+>           assert reads <= budget(len(drafts)), (
+                f"history of {n} tokens, {len(drafts)} draft tokens: "
+                f"{reads} elements of the history were read"
+            )
+E           AssertionError: history of 200000 tokens, 8 draft tokens: 200000 elements of the history were read
+E           assert 200000 <= 40
+E            +  where 40 = budget(8)
+E            +    where 8 = len([9, 9, 9, 9, 9, 201, ...])
+
+test_reasoning_scan_cost.py:260: AssertionError
+____________________ test_bitmask_two_requests_in_one_batch ____________________
+
+    def test_bitmask_two_requests_in_one_batch():
+        """One request still reasoning, one already past it."""
+        manager, req_a, grammar_a, hist_a, _ = setup(LARGE, counting=True)
+        reasoner = req_a.structured_output_request.reasoner
+        data_b = make_data(LARGE) + [THINK_END, A]
+        hist_b = CountingHistory(data_b)
+        grammar_b = FakeGrammar({A, B, C})
+        grammar_b.accepted.append(A)
+        req_b = StubRequest("r1", hist_b, grammar_b, reasoner=None)
+        req_b.structured_output_request.reasoning_ended = True
+        req_b.structured_output_request.reasoning_end_token_index = LARGE
+    
+        bitmask = manager.grammar_bitmask(
+            requests={"r0": req_a, "r1": req_b},
+            structured_output_request_ids=["r0", "r1"],
+            scheduled_spec_decode_tokens={
+                "r0": [FILLER, THINK_END, A],
+                "r1": [B, C, -1],
+            },
+        )
+        assert rows_of(bitmask) == [
+            FULL,
+            FULL,
+            S0,
+            S1,  # r0: three drafts + bonus row
+            S1,
+            S2,
+            state_mask(3),
+            state_mask(3),  # r1: three drafts + bonus row
+        ]
+        assert grammar_a.accepted == []
+        assert grammar_b.accepted == [A]
+>       assert hist_a.reads <= budget(3)
+E       assert 200000 <= 20
+E        +  where 200000 = <so_helpers.CountingHistory object at 0x151493d64380>.reads
+E        +  and   20 = budget(3)
+
+test_reasoning_scan_cost.py:298: AssertionError
+___________________________ test_whole_request_cost ____________________________
+
+    def test_whole_request_cost():
+        steps = 60
+        prefix = 50_000
+        log, final_rows, end_index, per_step, grammar = run_request(
+            prefix, steps, counting=True
+        )
+        check_run(log, final_rows, end_index, grammar, prefix, steps)
+        # one step = one bitmask call (4 drafts) + two should_advance calls (2 tokens)
+        per_step_budget = budget(4) + 2 * budget(2)
+        worst = max(per_step)
+>       assert worst <= per_step_budget, (
+            f"history of about {prefix} tokens: a single step read {worst} of its "
+            f"elements (allowed: {per_step_budget})"
+        )
+E       AssertionError: history of about 50000 tokens: a single step read 150357 of its elements (allowed: 56)
+E       assert 150357 <= 56
+
+test_reasoning_scan_cost.py:390: AssertionError
+__________________ test_cost_same_for_short_and_long_history ___________________
+
+    def test_cost_same_for_short_and_long_history():
+        """The number of elements read does not depend on the history length."""
+        new = [FILLER, THINK_END, A]
+        drafts = [FILLER, THINK_END, A, B]
+        counts = []
+        for n in (SMALL, 5_000, LARGE):
+            r1 = advance_with_new_tokens(n, new, counting=True)[-1]
+            r2 = advance_without_new_tokens(n, new, 3, counting=True)[-1]
+            r3 = bitmask_for_drafts(n, drafts, counting=True)[-1]
+            counts.append((r1, r2, r3))
+>       assert counts[0] == counts[1] == counts[2], counts
+E       AssertionError: [(85, 85, 40), (10005, 10005, 5000), (400005, 400005, 200000)]
+E       assert (85, 85, 40) == (10005, 10005, 5000)
+E         
+E         At index 0 diff: 85 != 10005
+E         Use -v to get more diff
+
+test_reasoning_scan_cost.py:406: AssertionError
+=============================== warnings summary ===============================
+test_reasoning_scan_cost.py: 14 warnings
+  /opt/venv/lib/python3.12/site-packages/torch/jit/_script.py:365: DeprecationWarning: `torch.jit.script_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test_reasoning_scan_cost.py::test_advance_new_tokens_cost[marker_in_middle]
+FAILED test_reasoning_scan_cost.py::test_advance_new_tokens_cost[marker_first]
+FAILED test_reasoning_scan_cost.py::test_advance_new_tokens_cost[marker_last]
+FAILED test_reasoning_scan_cost.py::test_advance_new_tokens_cost[marker_alone]
+FAILED test_reasoning_scan_cost.py::test_advance_new_tokens_cost[no_marker]
+FAILED test_reasoning_scan_cost.py::test_advance_new_tokens_cost[no_marker_one_token]
+FAILED test_reasoning_scan_cost.py::test_advance_placeholder_window_cost[marker_then_one]
+FAILED test_reasoning_scan_cost.py::test_advance_placeholder_window_cost[marker_is_newest]
+FAILED test_reasoning_scan_cost.py::test_advance_placeholder_window_cost[marker_single]
+FAILED test_reasoning_scan_cost.py::test_advance_placeholder_window_cost[no_marker]
+FAILED test_reasoning_scan_cost.py::test_bitmask_drafts_cost[no_marker] - Ass...
+FAILED test_reasoning_scan_cost.py::test_bitmask_drafts_cost[marker_then_valid]
+FAILED test_reasoning_scan_cost.py::test_bitmask_drafts_cost[marker_then_valid_then_padding]
+FAILED test_reasoning_scan_cost.py::test_bitmask_drafts_cost[marker_first] - ...
+FAILED test_reasoning_scan_cost.py::test_bitmask_drafts_cost[marker_last] - A...
+FAILED test_reasoning_scan_cost.py::test_bitmask_drafts_cost[marker_then_rejected_draft]
+FAILED test_reasoning_scan_cost.py::test_bitmask_drafts_cost[marker_then_padding]
+FAILED test_reasoning_scan_cost.py::test_bitmask_drafts_cost[one_draft_marker]
+FAILED test_reasoning_scan_cost.py::test_bitmask_drafts_cost[eight_drafts] - ...
+FAILED test_reasoning_scan_cost.py::test_bitmask_two_requests_in_one_batch - ...
+FAILED test_reasoning_scan_cost.py::test_whole_request_cost - AssertionError:...
+FAILED test_reasoning_scan_cost.py::test_cost_same_for_short_and_long_history
+22 failed, 39 passed, 14 warnings in 13.62s

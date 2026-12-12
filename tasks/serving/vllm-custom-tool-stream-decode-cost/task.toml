@@ -1,0 +1,15 @@
+id = "vllm-custom-tool-stream-decode-cost"
+layer = "inference serving"
+# The changed code turns pieces of model output into Responses API stream
+# events (response delivery); no engine or model code is touched.
+kind = "optimize"
+size = "multi-file"   # 2 source files, +65 / -3 lines
+source_repo = "https://github.com/vllm-project/vllm"
+source_change = "https://github.com/vllm-project/vllm/pull/64674"
+ai_assisted = "declared"   # per docs/candidates/vllm_serving.md (the PR description says an assistant did analysis, change and tests); the squash commit itself has no assistant trailer, only 'Co-authored-by: Flora Feng'
+review = "approved and merged by sfeng33 (as recorded in docs/candidates/vllm_serving.md; not re-checked against the PR page)"
+base_commit = "8ecf86ba83c547ea33eb5c75ffa88004c86cab2a"
+fix_commit = "8777b4c86ce89ba21cb8376621ad8a7d7a9a1a59"
+hardware_required = "cpu"
+check = "tests"   # events equal to the starting code + counted work (function calls, bytecode instructions); nothing is timed
+validated = "yes"

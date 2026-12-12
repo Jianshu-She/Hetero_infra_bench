@@ -1,0 +1,129 @@
+diff --git a/vllm/entrypoints/openai/responses/streaming_events.py b/vllm/entrypoints/openai/responses/streaming_events.py
+index b14379cf12..d991f23d7f 100644
+--- a/vllm/entrypoints/openai/responses/streaming_events.py
++++ b/vllm/entrypoints/openai/responses/streaming_events.py
+@@ -829,6 +829,7 @@ class SimpleStreamingState:
+     tool_call_index: int | None = None
+     tool_call_is_custom: bool = False
+     tool_call_payload: str = ""
++    tool_call_scanner: "_InputScanner | None" = None
+     current_state: _StateType = field(default_factory=lambda: _StateType.NONE)
+ 
+ 
+@@ -1062,6 +1063,7 @@ def emit_simple_tool_call_open(
+     state.tool_call_index = index
+     state.tool_call_is_custom = is_custom
+     state.tool_call_payload = ""
++    state.tool_call_scanner = _InputScanner() if is_custom else None
+     state.accumulated_text = ""
+     item: ResponseOutputItem
+     if is_custom:
+@@ -1114,15 +1116,105 @@ def _emit_custom_tool_input_delta(
+     ]
+ 
+ 
++_SIMPLE_ESCAPES = {
++    '"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n",
++    "r": "\r", "t": "\t",
++}
++_HEX = frozenset("0123456789abcdefABCDEF")
++
++
++class _InputScanner:
++    """Reads the arguments of a custom tool call character by character as
++    they arrive. `push` returns the payload decoded so far, or None when the
++    text is not in the expected shape (the caller then decodes everything)."""
++
++    _HEAD = '{"input": "'
++
++    def __init__(self) -> None:
++        self.seen_head = 0
++        self.gave_up = False
++        self.payload = ""  # text that is final
++        self.blank = ""  # whitespace seen last; only final once more follows
++        self.esc = ""  # an escape sequence that is not complete yet
++        self.high = ""  # first half of a two-part character
++
++    def push(self, text: str) -> str | None:
++        if self.gave_up:
++            return None
++        out: list[str] = []
++        head = self._HEAD
++        for ch in text:
++            if self.seen_head < len(head):
++                if ch != head[self.seen_head]:
++                    self.gave_up = True
++                    return None
++                self.seen_head += 1
++                continue
++            if self.esc:
++                self.esc += ch
++                if len(self.esc) == 2:
++                    if ch == "u":
++                        continue
++                    plain = _SIMPLE_ESCAPES.get(ch)
++                    if plain is None or self.high:
++                        self.gave_up = True
++                        return None
++                    out.append(plain)
++                    self.esc = ""
++                    continue
++                if ch not in _HEX:
++                    self.gave_up = True
++                    return None
++                if len(self.esc) < 6:
++                    continue
++                code = int(self.esc[2:], 16)
++                self.esc = ""
++                if self.high:
++                    if not 0xDC00 <= code <= 0xDFFF:
++                        self.gave_up = True
++                        return None
++                    first = ord(self.high) - 0xD800
++                    out.append(chr(0x10000 + (first << 10) + (code - 0xDC00)))
++                    self.high = ""
++                elif 0xD800 <= code <= 0xDBFF:
++                    self.high = chr(code)
++                elif 0xDC00 <= code <= 0xDFFF:
++                    self.gave_up = True
++                    return None
++                else:
++                    out.append(chr(code))
++                continue
++            if ch == "\\":
++                # whatever blank text came before is now inside the string
++                out.append(self.blank)
++                self.blank = ""
++                self.esc = ch
++                continue
++            if self.high or ch == '"' or ch < " ":
++                self.gave_up = True
++                return None
++            if ch.isspace():
++                self.blank += ch
++                continue
++            out.append(self.blank)
++            self.blank = ""
++            out.append(ch)
++        if out:
++            self.payload += "".join(out)
++        return self.payload
++
++
+ def emit_simple_tool_call_delta(
+     state: SimpleStreamingState,
+     delta: str,
+ ) -> list[StreamingResponsesResponse]:
+     state.accumulated_text += delta
+     if state.tool_call_is_custom:
+-        return _emit_custom_tool_input_delta(
+-            state, decode_custom_tool_input_prefix(state.accumulated_text)
+-        )
++        scanner = state.tool_call_scanner
++        payload = scanner.push(delta) if scanner is not None else None
++        if payload is None:
++            payload = decode_custom_tool_input_prefix(state.accumulated_text)
++        return _emit_custom_tool_input_delta(state, payload)
+     return [
+         ResponseFunctionCallArgumentsDeltaEvent(
+             type="response.function_call_arguments.delta",

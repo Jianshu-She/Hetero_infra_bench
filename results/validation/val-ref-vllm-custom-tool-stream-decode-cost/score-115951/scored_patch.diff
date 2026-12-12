@@ -1,0 +1,117 @@
+diff --git a/vllm/entrypoints/openai/responses/streaming_events.py b/vllm/entrypoints/openai/responses/streaming_events.py
+index b14379cf12..614561ae83 100644
+--- a/vllm/entrypoints/openai/responses/streaming_events.py
++++ b/vllm/entrypoints/openai/responses/streaming_events.py
+@@ -79,6 +79,7 @@ from vllm.entrypoints.openai.responses.utils import (
+     custom_tool_names,
+     decode_custom_tool_input,
+     decode_custom_tool_input_prefix,
++    extend_custom_tool_input_prefix,
+     resolve_responses_tool_call_name,
+ )
+ from vllm.outputs import CompletionOutput
+@@ -829,6 +830,9 @@ class SimpleStreamingState:
+     tool_call_index: int | None = None
+     tool_call_is_custom: bool = False
+     tool_call_payload: str = ""
++    # End of the custom-tool arguments decoded into tool_call_payload, or -1
++    # once they need a full decode.
++    tool_call_payload_end: int = 0
+     current_state: _StateType = field(default_factory=lambda: _StateType.NONE)
+ 
+ 
+@@ -1062,6 +1066,7 @@ def emit_simple_tool_call_open(
+     state.tool_call_index = index
+     state.tool_call_is_custom = is_custom
+     state.tool_call_payload = ""
++    state.tool_call_payload_end = 0
+     state.accumulated_text = ""
+     item: ResponseOutputItem
+     if is_custom:
+@@ -1114,15 +1119,27 @@ def _emit_custom_tool_input_delta(
+     ]
+ 
+ 
++def _custom_tool_input_prefix(state: SimpleStreamingState) -> str:
++    if state.tool_call_payload_end >= 0:
++        result = extend_custom_tool_input_prefix(
++            state.accumulated_text,
++            state.tool_call_payload,
++            state.tool_call_payload_end,
++        )
++        if result is not None:
++            payload, state.tool_call_payload_end = result
++            return payload
++        state.tool_call_payload_end = -1
++    return decode_custom_tool_input_prefix(state.accumulated_text)
++
++
+ def emit_simple_tool_call_delta(
+     state: SimpleStreamingState,
+     delta: str,
+ ) -> list[StreamingResponsesResponse]:
+     state.accumulated_text += delta
+     if state.tool_call_is_custom:
+-        return _emit_custom_tool_input_delta(
+-            state, decode_custom_tool_input_prefix(state.accumulated_text)
+-        )
++        return _emit_custom_tool_input_delta(state, _custom_tool_input_prefix(state))
+     return [
+         ResponseFunctionCallArgumentsDeltaEvent(
+             type="response.function_call_arguments.delta",
+diff --git a/vllm/entrypoints/openai/responses/utils.py b/vllm/entrypoints/openai/responses/utils.py
+index d3e3d698c4..69ff81cd48 100644
+--- a/vllm/entrypoints/openai/responses/utils.py
++++ b/vllm/entrypoints/openai/responses/utils.py
+@@ -92,6 +92,51 @@ def decode_custom_tool_input_prefix(arguments: str) -> str:
+     return payload
+ 
+ 
++_CUSTOM_TOOL_INPUT_HEAD = encode_custom_tool_input("")[:-2]
++
++
++def extend_custom_tool_input_prefix(
++    arguments: str, payload: str, end: int
++) -> tuple[str, int] | None:
++    """:func:`decode_custom_tool_input_prefix` of *arguments*, decoding only
++    ``arguments[end:]``. *payload* and *end* come from the previous call on a
++    prefix of *arguments* (``""`` and 0 at first). Returns None when the
++    arguments do not start as :func:`encode_custom_tool_input` writes them,
++    or once the payload string closes; only a full decode is exact then."""
++    if not end:
++        if not arguments.startswith(_CUSTOM_TOOL_INPUT_HEAD):
++            return ("", 0) if _CUSTOM_TOOL_INPUT_HEAD.startswith(arguments) else None
++        end = len(_CUSTOM_TOOL_INPUT_HEAD)
++    # partial_json_parser strips trailing whitespace before it completes the
++    # string. Decode up to the last complete escape, holding back a high
++    # surrogate so that a pair is never split between calls.
++    tail = arguments[end:].rstrip()
++    i = cut = 0
++    high_end = -1
++    while i < len(tail):
++        if tail[i] == "\\":
++            if tail[i + 1 : i + 2] == "u":
++                if "d800" <= tail[i + 2 : i + 6].lower() <= "dbff":
++                    high_end = i + 6
++                i += 6
++            else:
++                i += 2
++            if i > len(tail):
++                break
++        else:
++            i += 1
++        cut = i
++    if cut == high_end:
++        cut -= 6
++    try:
++        chunk = json.loads(f'"{tail[:cut]}"')
++    except ValueError:
++        return None
++    if chunk and "\ud800" <= chunk[-1] <= "\udbff":
++        return None
++    return payload + chunk, end + cut
++
++
+ def _item_type(item: ResponseInputOutputItem) -> str | None:
+     return item.get("type") if isinstance(item, dict) else getattr(item, "type", None)
+ 

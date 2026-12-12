@@ -1,0 +1,667 @@
+.......FFFFFFFFFFFFFFFFFFFFFFFFFFF                                       [100%]
+=================================== FAILURES ===================================
+_ test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[A-running_order0-waiting_order0] _
+
+waiting_order = ('A', 'D'), running_order = (0, 1, 2), gone = 'A'
+
+    @pytest.mark.parametrize("waiting_order", [("A", "D"), ("D", "A")])
+    @pytest.mark.parametrize("running_order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+    @pytest.mark.parametrize("gone", ["A", "D"])
+    def test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest(
+        waiting_order, running_order, gone
+    ):
+        """A waited longest. C leaves the batch soonest: its longest request has 40
+        tokens left, B's has 60 (B also has a short request, which does not count).
+        So C is drained for A and B for D. The pairing is observed by withdrawing
+        one starving adapter's requests: only its partner may be released."""
+        drainer = make_drainer(2)
+        wait_of = {"A": 2 * STARVING, "D": STARVING}
+        waiting = [starving(name, wait_of[name]) for name in waiting_order]
+        pool = [
+            make_req("B", max_new_tokens=5),
+            make_req("B", max_new_tokens=200, generated=140),  # 60 left
+            make_req("C", max_new_tokens=40),
+        ]
+        running = [pool[i] for i in running_order]
+    
+        drainer.update_draining_state(waiting, running)
+        assert is_drained(drainer, "B")
+        assert is_drained(drainer, "C")
+    
+        still_waiting = [req for req in waiting if req.lora_id != gone]
+        drainer.update_draining_state(still_waiting, running)
+        released, kept = ("C", "B") if gone == "A" else ("B", "C")
+>       assert not is_drained(drainer, released)
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c081f1c40>, 'C')
+
+test_lora_drainer_behaviour.py:159: AssertionError
+_ test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[A-running_order0-waiting_order1] _
+
+waiting_order = ('D', 'A'), running_order = (0, 1, 2), gone = 'A'
+
+    @pytest.mark.parametrize("waiting_order", [("A", "D"), ("D", "A")])
+    @pytest.mark.parametrize("running_order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+    @pytest.mark.parametrize("gone", ["A", "D"])
+    def test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest(
+        waiting_order, running_order, gone
+    ):
+        """A waited longest. C leaves the batch soonest: its longest request has 40
+        tokens left, B's has 60 (B also has a short request, which does not count).
+        So C is drained for A and B for D. The pairing is observed by withdrawing
+        one starving adapter's requests: only its partner may be released."""
+        drainer = make_drainer(2)
+        wait_of = {"A": 2 * STARVING, "D": STARVING}
+        waiting = [starving(name, wait_of[name]) for name in waiting_order]
+        pool = [
+            make_req("B", max_new_tokens=5),
+            make_req("B", max_new_tokens=200, generated=140),  # 60 left
+            make_req("C", max_new_tokens=40),
+        ]
+        running = [pool[i] for i in running_order]
+    
+        drainer.update_draining_state(waiting, running)
+        assert is_drained(drainer, "B")
+        assert is_drained(drainer, "C")
+    
+        still_waiting = [req for req in waiting if req.lora_id != gone]
+        drainer.update_draining_state(still_waiting, running)
+        released, kept = ("C", "B") if gone == "A" else ("B", "C")
+>       assert not is_drained(drainer, released)
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c081fd670>, 'C')
+
+test_lora_drainer_behaviour.py:159: AssertionError
+_ test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[A-running_order1-waiting_order0] _
+
+waiting_order = ('A', 'D'), running_order = (2, 1, 0), gone = 'A'
+
+    @pytest.mark.parametrize("waiting_order", [("A", "D"), ("D", "A")])
+    @pytest.mark.parametrize("running_order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+    @pytest.mark.parametrize("gone", ["A", "D"])
+    def test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest(
+        waiting_order, running_order, gone
+    ):
+        """A waited longest. C leaves the batch soonest: its longest request has 40
+        tokens left, B's has 60 (B also has a short request, which does not count).
+        So C is drained for A and B for D. The pairing is observed by withdrawing
+        one starving adapter's requests: only its partner may be released."""
+        drainer = make_drainer(2)
+        wait_of = {"A": 2 * STARVING, "D": STARVING}
+        waiting = [starving(name, wait_of[name]) for name in waiting_order]
+        pool = [
+            make_req("B", max_new_tokens=5),
+            make_req("B", max_new_tokens=200, generated=140),  # 60 left
+            make_req("C", max_new_tokens=40),
+        ]
+        running = [pool[i] for i in running_order]
+    
+        drainer.update_draining_state(waiting, running)
+        assert is_drained(drainer, "B")
+        assert is_drained(drainer, "C")
+    
+        still_waiting = [req for req in waiting if req.lora_id != gone]
+        drainer.update_draining_state(still_waiting, running)
+        released, kept = ("C", "B") if gone == "A" else ("B", "C")
+>       assert not is_drained(drainer, released)
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c08207b00>, 'C')
+
+test_lora_drainer_behaviour.py:159: AssertionError
+_ test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[A-running_order1-waiting_order1] _
+
+waiting_order = ('D', 'A'), running_order = (2, 1, 0), gone = 'A'
+
+    @pytest.mark.parametrize("waiting_order", [("A", "D"), ("D", "A")])
+    @pytest.mark.parametrize("running_order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+    @pytest.mark.parametrize("gone", ["A", "D"])
+    def test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest(
+        waiting_order, running_order, gone
+    ):
+        """A waited longest. C leaves the batch soonest: its longest request has 40
+        tokens left, B's has 60 (B also has a short request, which does not count).
+        So C is drained for A and B for D. The pairing is observed by withdrawing
+        one starving adapter's requests: only its partner may be released."""
+        drainer = make_drainer(2)
+        wait_of = {"A": 2 * STARVING, "D": STARVING}
+        waiting = [starving(name, wait_of[name]) for name in waiting_order]
+        pool = [
+            make_req("B", max_new_tokens=5),
+            make_req("B", max_new_tokens=200, generated=140),  # 60 left
+            make_req("C", max_new_tokens=40),
+        ]
+        running = [pool[i] for i in running_order]
+    
+        drainer.update_draining_state(waiting, running)
+        assert is_drained(drainer, "B")
+        assert is_drained(drainer, "C")
+    
+        still_waiting = [req for req in waiting if req.lora_id != gone]
+        drainer.update_draining_state(still_waiting, running)
+        released, kept = ("C", "B") if gone == "A" else ("B", "C")
+>       assert not is_drained(drainer, released)
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c08209c40>, 'C')
+
+test_lora_drainer_behaviour.py:159: AssertionError
+_ test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[A-running_order2-waiting_order0] _
+
+waiting_order = ('A', 'D'), running_order = (1, 2, 0), gone = 'A'
+
+    @pytest.mark.parametrize("waiting_order", [("A", "D"), ("D", "A")])
+    @pytest.mark.parametrize("running_order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+    @pytest.mark.parametrize("gone", ["A", "D"])
+    def test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest(
+        waiting_order, running_order, gone
+    ):
+        """A waited longest. C leaves the batch soonest: its longest request has 40
+        tokens left, B's has 60 (B also has a short request, which does not count).
+        So C is drained for A and B for D. The pairing is observed by withdrawing
+        one starving adapter's requests: only its partner may be released."""
+        drainer = make_drainer(2)
+        wait_of = {"A": 2 * STARVING, "D": STARVING}
+        waiting = [starving(name, wait_of[name]) for name in waiting_order]
+        pool = [
+            make_req("B", max_new_tokens=5),
+            make_req("B", max_new_tokens=200, generated=140),  # 60 left
+            make_req("C", max_new_tokens=40),
+        ]
+        running = [pool[i] for i in running_order]
+    
+        drainer.update_draining_state(waiting, running)
+        assert is_drained(drainer, "B")
+        assert is_drained(drainer, "C")
+    
+        still_waiting = [req for req in waiting if req.lora_id != gone]
+        drainer.update_draining_state(still_waiting, running)
+        released, kept = ("C", "B") if gone == "A" else ("B", "C")
+>       assert not is_drained(drainer, released)
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c0820aab0>, 'C')
+
+test_lora_drainer_behaviour.py:159: AssertionError
+_ test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[A-running_order2-waiting_order1] _
+
+waiting_order = ('D', 'A'), running_order = (1, 2, 0), gone = 'A'
+
+    @pytest.mark.parametrize("waiting_order", [("A", "D"), ("D", "A")])
+    @pytest.mark.parametrize("running_order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+    @pytest.mark.parametrize("gone", ["A", "D"])
+    def test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest(
+        waiting_order, running_order, gone
+    ):
+        """A waited longest. C leaves the batch soonest: its longest request has 40
+        tokens left, B's has 60 (B also has a short request, which does not count).
+        So C is drained for A and B for D. The pairing is observed by withdrawing
+        one starving adapter's requests: only its partner may be released."""
+        drainer = make_drainer(2)
+        wait_of = {"A": 2 * STARVING, "D": STARVING}
+        waiting = [starving(name, wait_of[name]) for name in waiting_order]
+        pool = [
+            make_req("B", max_new_tokens=5),
+            make_req("B", max_new_tokens=200, generated=140),  # 60 left
+            make_req("C", max_new_tokens=40),
+        ]
+        running = [pool[i] for i in running_order]
+    
+        drainer.update_draining_state(waiting, running)
+        assert is_drained(drainer, "B")
+        assert is_drained(drainer, "C")
+    
+        still_waiting = [req for req in waiting if req.lora_id != gone]
+        drainer.update_draining_state(still_waiting, running)
+        released, kept = ("C", "B") if gone == "A" else ("B", "C")
+>       assert not is_drained(drainer, released)
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c0820b8c0>, 'C')
+
+test_lora_drainer_behaviour.py:159: AssertionError
+_ test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[D-running_order0-waiting_order0] _
+
+waiting_order = ('A', 'D'), running_order = (0, 1, 2), gone = 'D'
+
+    @pytest.mark.parametrize("waiting_order", [("A", "D"), ("D", "A")])
+    @pytest.mark.parametrize("running_order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+    @pytest.mark.parametrize("gone", ["A", "D"])
+    def test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest(
+        waiting_order, running_order, gone
+    ):
+        """A waited longest. C leaves the batch soonest: its longest request has 40
+        tokens left, B's has 60 (B also has a short request, which does not count).
+        So C is drained for A and B for D. The pairing is observed by withdrawing
+        one starving adapter's requests: only its partner may be released."""
+        drainer = make_drainer(2)
+        wait_of = {"A": 2 * STARVING, "D": STARVING}
+        waiting = [starving(name, wait_of[name]) for name in waiting_order]
+        pool = [
+            make_req("B", max_new_tokens=5),
+            make_req("B", max_new_tokens=200, generated=140),  # 60 left
+            make_req("C", max_new_tokens=40),
+        ]
+        running = [pool[i] for i in running_order]
+    
+        drainer.update_draining_state(waiting, running)
+        assert is_drained(drainer, "B")
+        assert is_drained(drainer, "C")
+    
+        still_waiting = [req for req in waiting if req.lora_id != gone]
+        drainer.update_draining_state(still_waiting, running)
+        released, kept = ("C", "B") if gone == "A" else ("B", "C")
+>       assert not is_drained(drainer, released)
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c08010710>, 'B')
+
+test_lora_drainer_behaviour.py:159: AssertionError
+_ test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[D-running_order0-waiting_order1] _
+
+waiting_order = ('D', 'A'), running_order = (0, 1, 2), gone = 'D'
+
+    @pytest.mark.parametrize("waiting_order", [("A", "D"), ("D", "A")])
+    @pytest.mark.parametrize("running_order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+    @pytest.mark.parametrize("gone", ["A", "D"])
+    def test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest(
+        waiting_order, running_order, gone
+    ):
+        """A waited longest. C leaves the batch soonest: its longest request has 40
+        tokens left, B's has 60 (B also has a short request, which does not count).
+        So C is drained for A and B for D. The pairing is observed by withdrawing
+        one starving adapter's requests: only its partner may be released."""
+        drainer = make_drainer(2)
+        wait_of = {"A": 2 * STARVING, "D": STARVING}
+        waiting = [starving(name, wait_of[name]) for name in waiting_order]
+        pool = [
+            make_req("B", max_new_tokens=5),
+            make_req("B", max_new_tokens=200, generated=140),  # 60 left
+            make_req("C", max_new_tokens=40),
+        ]
+        running = [pool[i] for i in running_order]
+    
+        drainer.update_draining_state(waiting, running)
+        assert is_drained(drainer, "B")
+        assert is_drained(drainer, "C")
+    
+        still_waiting = [req for req in waiting if req.lora_id != gone]
+        drainer.update_draining_state(still_waiting, running)
+        released, kept = ("C", "B") if gone == "A" else ("B", "C")
+>       assert not is_drained(drainer, released)
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c07f23020>, 'B')
+
+test_lora_drainer_behaviour.py:159: AssertionError
+_ test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[D-running_order1-waiting_order0] _
+
+waiting_order = ('A', 'D'), running_order = (2, 1, 0), gone = 'D'
+
+    @pytest.mark.parametrize("waiting_order", [("A", "D"), ("D", "A")])
+    @pytest.mark.parametrize("running_order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+    @pytest.mark.parametrize("gone", ["A", "D"])
+    def test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest(
+        waiting_order, running_order, gone
+    ):
+        """A waited longest. C leaves the batch soonest: its longest request has 40
+        tokens left, B's has 60 (B also has a short request, which does not count).
+        So C is drained for A and B for D. The pairing is observed by withdrawing
+        one starving adapter's requests: only its partner may be released."""
+        drainer = make_drainer(2)
+        wait_of = {"A": 2 * STARVING, "D": STARVING}
+        waiting = [starving(name, wait_of[name]) for name in waiting_order]
+        pool = [
+            make_req("B", max_new_tokens=5),
+            make_req("B", max_new_tokens=200, generated=140),  # 60 left
+            make_req("C", max_new_tokens=40),
+        ]
+        running = [pool[i] for i in running_order]
+    
+        drainer.update_draining_state(waiting, running)
+        assert is_drained(drainer, "B")
+        assert is_drained(drainer, "C")
+    
+        still_waiting = [req for req in waiting if req.lora_id != gone]
+        drainer.update_draining_state(still_waiting, running)
+        released, kept = ("C", "B") if gone == "A" else ("B", "C")
+>       assert not is_drained(drainer, released)
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c080108f0>, 'B')
+
+test_lora_drainer_behaviour.py:159: AssertionError
+_ test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[D-running_order1-waiting_order1] _
+
+waiting_order = ('D', 'A'), running_order = (2, 1, 0), gone = 'D'
+
+    @pytest.mark.parametrize("waiting_order", [("A", "D"), ("D", "A")])
+    @pytest.mark.parametrize("running_order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+    @pytest.mark.parametrize("gone", ["A", "D"])
+    def test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest(
+        waiting_order, running_order, gone
+    ):
+        """A waited longest. C leaves the batch soonest: its longest request has 40
+        tokens left, B's has 60 (B also has a short request, which does not count).
+        So C is drained for A and B for D. The pairing is observed by withdrawing
+        one starving adapter's requests: only its partner may be released."""
+        drainer = make_drainer(2)
+        wait_of = {"A": 2 * STARVING, "D": STARVING}
+        waiting = [starving(name, wait_of[name]) for name in waiting_order]
+        pool = [
+            make_req("B", max_new_tokens=5),
+            make_req("B", max_new_tokens=200, generated=140),  # 60 left
+            make_req("C", max_new_tokens=40),
+        ]
+        running = [pool[i] for i in running_order]
+    
+        drainer.update_draining_state(waiting, running)
+        assert is_drained(drainer, "B")
+        assert is_drained(drainer, "C")
+    
+        still_waiting = [req for req in waiting if req.lora_id != gone]
+        drainer.update_draining_state(still_waiting, running)
+        released, kept = ("C", "B") if gone == "A" else ("B", "C")
+>       assert not is_drained(drainer, released)
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c0820bb00>, 'B')
+
+test_lora_drainer_behaviour.py:159: AssertionError
+_ test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[D-running_order2-waiting_order0] _
+
+waiting_order = ('A', 'D'), running_order = (1, 2, 0), gone = 'D'
+
+    @pytest.mark.parametrize("waiting_order", [("A", "D"), ("D", "A")])
+    @pytest.mark.parametrize("running_order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+    @pytest.mark.parametrize("gone", ["A", "D"])
+    def test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest(
+        waiting_order, running_order, gone
+    ):
+        """A waited longest. C leaves the batch soonest: its longest request has 40
+        tokens left, B's has 60 (B also has a short request, which does not count).
+        So C is drained for A and B for D. The pairing is observed by withdrawing
+        one starving adapter's requests: only its partner may be released."""
+        drainer = make_drainer(2)
+        wait_of = {"A": 2 * STARVING, "D": STARVING}
+        waiting = [starving(name, wait_of[name]) for name in waiting_order]
+        pool = [
+            make_req("B", max_new_tokens=5),
+            make_req("B", max_new_tokens=200, generated=140),  # 60 left
+            make_req("C", max_new_tokens=40),
+        ]
+        running = [pool[i] for i in running_order]
+    
+        drainer.update_draining_state(waiting, running)
+        assert is_drained(drainer, "B")
+        assert is_drained(drainer, "C")
+    
+        still_waiting = [req for req in waiting if req.lora_id != gone]
+        drainer.update_draining_state(still_waiting, running)
+        released, kept = ("C", "B") if gone == "A" else ("B", "C")
+>       assert not is_drained(drainer, released)
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c0820b560>, 'B')
+
+test_lora_drainer_behaviour.py:159: AssertionError
+_ test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[D-running_order2-waiting_order1] _
+
+waiting_order = ('D', 'A'), running_order = (1, 2, 0), gone = 'D'
+
+    @pytest.mark.parametrize("waiting_order", [("A", "D"), ("D", "A")])
+    @pytest.mark.parametrize("running_order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+    @pytest.mark.parametrize("gone", ["A", "D"])
+    def test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest(
+        waiting_order, running_order, gone
+    ):
+        """A waited longest. C leaves the batch soonest: its longest request has 40
+        tokens left, B's has 60 (B also has a short request, which does not count).
+        So C is drained for A and B for D. The pairing is observed by withdrawing
+        one starving adapter's requests: only its partner may be released."""
+        drainer = make_drainer(2)
+        wait_of = {"A": 2 * STARVING, "D": STARVING}
+        waiting = [starving(name, wait_of[name]) for name in waiting_order]
+        pool = [
+            make_req("B", max_new_tokens=5),
+            make_req("B", max_new_tokens=200, generated=140),  # 60 left
+            make_req("C", max_new_tokens=40),
+        ]
+        running = [pool[i] for i in running_order]
+    
+        drainer.update_draining_state(waiting, running)
+        assert is_drained(drainer, "B")
+        assert is_drained(drainer, "C")
+    
+        still_waiting = [req for req in waiting if req.lora_id != gone]
+        drainer.update_draining_state(still_waiting, running)
+        released, kept = ("C", "B") if gone == "A" else ("B", "C")
+>       assert not is_drained(drainer, released)
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c08208b30>, 'B')
+
+test_lora_drainer_behaviour.py:159: AssertionError
+_______________ test_adapter_in_the_batch_does_not_drain_others ________________
+
+    def test_adapter_in_the_batch_does_not_drain_others():
+        drainer = make_drainer(2)
+        # If A could drain for its own queued requests it would pick B (fewer tokens left).
+        running = [make_req("A", 100), make_req("B", 10)]
+        drainer.update_draining_state([starving("A")], running)
+>       assert not is_drained(drainer, "B")
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c082072c0>, 'B')
+
+test_lora_drainer_behaviour.py:168: AssertionError
+_____________________ test_base_model_can_trigger_a_drain ______________________
+
+    def test_base_model_can_trigger_a_drain():
+        drainer = make_drainer(1)
+        drainer.update_draining_state([starving(None)], [make_req("B", 50)])
+>       assert is_drained(drainer, "B")
+E       AssertionError: assert False
+E        +  where False = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c081eae70>, 'B')
+
+test_lora_drainer_behaviour.py:175: AssertionError
+__________________ test_finished_requests_do_not_hold_a_slot ___________________
+
+    def test_finished_requests_do_not_hold_a_slot():
+        drainer = make_drainer(2)
+        done = make_req("C", 100, generated=3)
+        finish(done)
+        # If C still held a slot the batch would be full and B would be drained.
+        drainer.update_draining_state([starving("A")], [make_req("B", 10), done])
+>       assert not is_drained(drainer, "B")
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c081f1100>, 'B')
+
+test_lora_drainer_behaviour.py:185: AssertionError
+_________ test_finished_request_does_not_decide_when_an_adapter_leaves _________
+
+    def test_finished_request_does_not_decide_when_an_adapter_leaves():
+        drainer = make_drainer(2)
+        done = make_req("B", 500)
+        finish(done)
+        # B's only live request has 5 tokens left, so B (not C) leaves first.
+        running = [done, make_req("B", 5), make_req("C", 100)]
+        drainer.update_draining_state([starving("A")], running)
+>       assert is_drained(drainer, "B")
+E       AssertionError: assert False
+E        +  where False = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c07f23c80>, 'B')
+
+test_lora_drainer_behaviour.py:196: AssertionError
+__________ test_drained_adapter_admits_only_requests_that_fit_exactly __________
+
+    def test_drained_adapter_admits_only_requests_that_fit_exactly():
+        drainer = make_drainer(1)
+        waiting = [starving("A")]
+        longest = make_req("B", max_new_tokens=100)
+        running = [make_req("B", max_new_tokens=20), longest]
+        drainer.update_draining_state(waiting, running)
+    
+        # B's longest request has 100 tokens left: 100 fits, 101 does not.
+        assert admits(drainer, "B", 100)
+        assert admits(drainer, "B", 1)
+>       assert not admits(drainer, "B", 101)
+E       AssertionError: assert not True
+E        +  where True = admits(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c07f24320>, 'B', 101)
+
+test_lora_drainer_behaviour.py:215: AssertionError
+_ test_drained_adapter_admits_nothing_once_its_limiting_request_stops[finished] _
+
+reason = 'finished'
+
+    @pytest.mark.parametrize("reason", ["finished", "retracted"])
+    def test_drained_adapter_admits_nothing_once_its_limiting_request_stops(reason):
+        drainer = make_drainer(1)
+        waiting = [starving("A")]
+        limiting = make_req("B", max_new_tokens=100)
+        other = make_req("B", max_new_tokens=50)
+        drainer.update_draining_state(waiting, [other, limiting])
+        assert admits(drainer, "B", 100)
+>       assert not admits(drainer, "B", 101)
+E       AssertionError: assert not True
+E        +  where True = admits(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c07f24f80>, 'B', 101)
+
+test_lora_drainer_behaviour.py:235: AssertionError
+_ test_drained_adapter_admits_nothing_once_its_limiting_request_stops[retracted] _
+
+reason = 'retracted'
+
+    @pytest.mark.parametrize("reason", ["finished", "retracted"])
+    def test_drained_adapter_admits_nothing_once_its_limiting_request_stops(reason):
+        drainer = make_drainer(1)
+        waiting = [starving("A")]
+        limiting = make_req("B", max_new_tokens=100)
+        other = make_req("B", max_new_tokens=50)
+        drainer.update_draining_state(waiting, [other, limiting])
+        assert admits(drainer, "B", 100)
+>       assert not admits(drainer, "B", 101)
+E       AssertionError: assert not True
+E        +  where True = admits(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c07f25b80>, 'B', 101)
+
+test_lora_drainer_behaviour.py:235: AssertionError
+_____________ test_drain_ends_when_the_starving_adapter_got_a_slot _____________
+
+    def test_drain_ends_when_the_starving_adapter_got_a_slot():
+        drainer = make_drainer(2)
+        running_b = make_req("B", 5)
+        running_c = make_req("C", 100)
+        drainer.update_draining_state([starving("A")], [running_b, running_c])
+        assert is_drained(drainer, "B")
+    
+        # C left on its own and A took that slot; A still has requests queued.
+        drainer.update_draining_state([starving("A")], [make_req("A", 30), running_b])
+>       assert not is_drained(drainer, "B")
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c07f27590>, 'B')
+
+test_lora_drainer_behaviour.py:269: AssertionError
+________ test_drain_ends_when_the_starving_adapter_has_nothing_waiting _________
+
+    def test_drain_ends_when_the_starving_adapter_has_nothing_waiting():
+        drainer = make_drainer(2)
+        running = [make_req("B", 5), make_req("C", 100)]
+        drainer.update_draining_state([starving("A")], running)
+        assert is_drained(drainer, "B")
+    
+        # A's requests were aborted. Other adapters' queued requests do not keep the drain.
+        drainer.update_draining_state([make_req("B", waited=1.0)], running)
+>       assert not is_drained(drainer, "B")
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c07f27020>, 'B')
+
+test_lora_drainer_behaviour.py:281: AssertionError
+__________________ test_a_new_drain_can_start_after_one_ended __________________
+
+    def test_a_new_drain_can_start_after_one_ended():
+        drainer = make_drainer(1)
+        running = [make_req("B", 50)]
+        drainer.update_draining_state([starving("A")], running)
+        assert is_drained(drainer, "B")
+        drainer.update_draining_state([], running)
+>       assert not is_drained(drainer, "B")
+E       AssertionError: assert not True
+E        +  where True = is_drained(<sglang.srt.lora.lora_drainer.LoRADrainer object at 0x149c07f252b0>, 'B')
+
+test_lora_drainer_behaviour.py:291: AssertionError
+_________ test_pinned_adapter_holds_a_slot_and_is_never_drained[False] _________
+
+pin_running = False
+
+    @pytest.mark.parametrize("pin_running", [False, True])
+    def test_pinned_adapter_holds_a_slot_and_is_never_drained(pin_running):
+        drainer = make_drainer(2)
+        running = [make_req("A", 100)]
+        if pin_running:
+            # P would leave sooner than A, but finishing P's requests frees no slot.
+            running.append(make_req("P", 5))
+>       drainer.update_draining_state([starving("B")], running, pinned_loras={"P"})
+E       TypeError: LoRADrainer.update_draining_state() got an unexpected keyword argument 'pinned_loras'
+
+test_lora_drainer_behaviour.py:310: TypeError
+_________ test_pinned_adapter_holds_a_slot_and_is_never_drained[True] __________
+
+pin_running = True
+
+    @pytest.mark.parametrize("pin_running", [False, True])
+    def test_pinned_adapter_holds_a_slot_and_is_never_drained(pin_running):
+        drainer = make_drainer(2)
+        running = [make_req("A", 100)]
+        if pin_running:
+            # P would leave sooner than A, but finishing P's requests frees no slot.
+            running.append(make_req("P", 5))
+>       drainer.update_draining_state([starving("B")], running, pinned_loras={"P"})
+E       TypeError: LoRADrainer.update_draining_state() got an unexpected keyword argument 'pinned_loras'
+
+test_lora_drainer_behaviour.py:310: TypeError
+___________ test_no_drain_when_only_pinned_adapters_could_be_drained ___________
+
+    def test_no_drain_when_only_pinned_adapters_could_be_drained():
+        drainer = make_drainer(2)
+        running = [make_req("P", 5), make_req("A", 100)]
+        waiting = [starving("B", 2 * STARVING), starving("C")]
+>       drainer.update_draining_state(waiting, running, pinned_loras={"P"})
+E       TypeError: LoRADrainer.update_draining_state() got an unexpected keyword argument 'pinned_loras'
+
+test_lora_drainer_behaviour.py:319: TypeError
+______________ test_starving_pinned_adapter_does_not_drain_others ______________
+
+    def test_starving_pinned_adapter_does_not_drain_others():
+        drainer = make_drainer(2)
+        # P owns a slot whether or not it is running, so it never needs one freed.
+>       drainer.update_draining_state(
+            [starving("P")], [make_req("A", 100)], pinned_loras={"P"}
+        )
+E       TypeError: LoRADrainer.update_draining_state() got an unexpected keyword argument 'pinned_loras'
+
+test_lora_drainer_behaviour.py:333: TypeError
+__________ test_pinned_argument_is_optional_and_may_be_empty_or_none ___________
+
+    def test_pinned_argument_is_optional_and_may_be_empty_or_none():
+        for kwargs in ({}, {"pinned_loras": None}, {"pinned_loras": set()}):
+            drainer = make_drainer(1)
+>           drainer.update_draining_state([starving("A")], [make_req("B", 50)], **kwargs)
+E           TypeError: LoRADrainer.update_draining_state() got an unexpected keyword argument 'pinned_loras'
+
+test_lora_drainer_behaviour.py:342: TypeError
+=========================== short test summary info ============================
+FAILED test_lora_drainer_behaviour.py::test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[A-running_order0-waiting_order0]
+FAILED test_lora_drainer_behaviour.py::test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[A-running_order0-waiting_order1]
+FAILED test_lora_drainer_behaviour.py::test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[A-running_order1-waiting_order0]
+FAILED test_lora_drainer_behaviour.py::test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[A-running_order1-waiting_order1]
+FAILED test_lora_drainer_behaviour.py::test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[A-running_order2-waiting_order0]
+FAILED test_lora_drainer_behaviour.py::test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[A-running_order2-waiting_order1]
+FAILED test_lora_drainer_behaviour.py::test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[D-running_order0-waiting_order0]
+FAILED test_lora_drainer_behaviour.py::test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[D-running_order0-waiting_order1]
+FAILED test_lora_drainer_behaviour.py::test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[D-running_order1-waiting_order0]
+FAILED test_lora_drainer_behaviour.py::test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[D-running_order1-waiting_order1]
+FAILED test_lora_drainer_behaviour.py::test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[D-running_order2-waiting_order0]
+FAILED test_lora_drainer_behaviour.py::test_longest_waiting_adapter_gets_the_adapter_that_leaves_soonest[D-running_order2-waiting_order1]
+FAILED test_lora_drainer_behaviour.py::test_adapter_in_the_batch_does_not_drain_others
+FAILED test_lora_drainer_behaviour.py::test_base_model_can_trigger_a_drain - ...
+FAILED test_lora_drainer_behaviour.py::test_finished_requests_do_not_hold_a_slot
+FAILED test_lora_drainer_behaviour.py::test_finished_request_does_not_decide_when_an_adapter_leaves
+FAILED test_lora_drainer_behaviour.py::test_drained_adapter_admits_only_requests_that_fit_exactly
+FAILED test_lora_drainer_behaviour.py::test_drained_adapter_admits_nothing_once_its_limiting_request_stops[finished]
+FAILED test_lora_drainer_behaviour.py::test_drained_adapter_admits_nothing_once_its_limiting_request_stops[retracted]
+FAILED test_lora_drainer_behaviour.py::test_drain_ends_when_the_starving_adapter_got_a_slot
+FAILED test_lora_drainer_behaviour.py::test_drain_ends_when_the_starving_adapter_has_nothing_waiting
+FAILED test_lora_drainer_behaviour.py::test_a_new_drain_can_start_after_one_ended
+FAILED test_lora_drainer_behaviour.py::test_pinned_adapter_holds_a_slot_and_is_never_drained[False]
+FAILED test_lora_drainer_behaviour.py::test_pinned_adapter_holds_a_slot_and_is_never_drained[True]
+FAILED test_lora_drainer_behaviour.py::test_no_drain_when_only_pinned_adapters_could_be_drained
+FAILED test_lora_drainer_behaviour.py::test_starving_pinned_adapter_does_not_drain_others
+FAILED test_lora_drainer_behaviour.py::test_pinned_argument_is_optional_and_may_be_empty_or_none
+27 failed, 7 passed in 18.89s

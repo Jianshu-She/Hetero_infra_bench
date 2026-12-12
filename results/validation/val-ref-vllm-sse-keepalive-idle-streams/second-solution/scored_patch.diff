@@ -1,0 +1,128 @@
+diff --git a/vllm/entrypoints/openai/chat_completion/api_router.py b/vllm/entrypoints/openai/chat_completion/api_router.py
+index 6f3289ede4..4782331dd5 100644
+--- a/vllm/entrypoints/openai/chat_completion/api_router.py
++++ b/vllm/entrypoints/openai/chat_completion/api_router.py
+@@ -17,6 +17,7 @@ from vllm.entrypoints.openai.chat_completion.serving import OpenAIServingChat
+ from vllm.entrypoints.openai.engine.protocol import ErrorResponse
+ from vllm.entrypoints.serve.utils.api_utils import (
+     load_aware_call,
++    sse_stream_response,
+     validate_json_request,
+     with_cancellation,
+ )
+@@ -71,7 +72,7 @@ async def create_chat_completion(request: ChatCompletionRequest, raw_request: Re
+             headers=metrics_header(metrics_header_format),
+         )
+ 
+-    return StreamingResponse(content=generator, media_type="text/event-stream")
++    return sse_stream_response(raw_request, generator)
+ 
+ 
+ @router.post(
+diff --git a/vllm/entrypoints/openai/cli_args.py b/vllm/entrypoints/openai/cli_args.py
+index 49730d34b8..e2e41609e3 100644
+--- a/vllm/entrypoints/openai/cli_args.py
++++ b/vllm/entrypoints/openai/cli_args.py
+@@ -137,6 +137,9 @@ class BaseFrontendArgs:
+     """If set to True, enable tracking server_load_metrics in the app state."""
+     enable_force_include_usage: bool = False
+     """If set to True, including usage on every request."""
++    sse_keep_alive_interval: int = 0
++    """Seconds of silence after which a comment line is sent on a streaming
++    response. 0 = off."""
+     enable_tokenizer_info_endpoint: bool = False
+     """Enable the `/tokenizer_info` endpoint. May expose chat
+     templates and other tokenizer configuration."""
+@@ -423,6 +426,8 @@ def validate_parsed_serve_args(args: argparse.Namespace):
+     # Enable auto tool needs a tool call parser to be valid
+     if args.enable_auto_tool_choice and not args.tool_call_parser:
+         raise TypeError("Error: --enable-auto-tool-choice requires --tool-call-parser")
++    if args.sse_keep_alive_interval < 0:
++        raise ValueError("--sse-keep-alive-interval must be >= 0")
+     if args.enable_log_outputs and not args.enable_log_requests:
+         raise TypeError("Error: --enable-log-outputs requires --enable-log-requests")
+ 
+diff --git a/vllm/entrypoints/openai/completion/api_router.py b/vllm/entrypoints/openai/completion/api_router.py
+index 441aef165c..17f81d1dfc 100644
+--- a/vllm/entrypoints/openai/completion/api_router.py
++++ b/vllm/entrypoints/openai/completion/api_router.py
+@@ -15,6 +15,7 @@ from vllm.entrypoints.openai.completion.serving import OpenAIServingCompletion
+ from vllm.entrypoints.openai.engine.protocol import ErrorResponse
+ from vllm.entrypoints.serve.utils.api_utils import (
+     load_aware_call,
++    sse_stream_response,
+     validate_json_request,
+     with_cancellation,
+ )
+@@ -63,7 +64,7 @@ async def create_completion(request: CompletionRequest, raw_request: Request):
+             headers=metrics_header(metrics_header_format),
+         )
+ 
+-    return StreamingResponse(content=generator, media_type="text/event-stream")
++    return sse_stream_response(raw_request, generator)
+ 
+ 
+ def attach_router(app: FastAPI):
+diff --git a/vllm/entrypoints/serve/utils/api_utils.py b/vllm/entrypoints/serve/utils/api_utils.py
+index f186ec862b..923a3b2327 100644
+--- a/vllm/entrypoints/serve/utils/api_utils.py
++++ b/vllm/entrypoints/serve/utils/api_utils.py
+@@ -354,3 +354,58 @@ async def validate_json_request(raw_request: Request):
+         raise RequestValidationError(
+             errors=["Unsupported Media Type: Only 'application/json' is allowed"]
+         )
++
++
++_PING = ": keep-alive\n\n"
++
++
++def sse_stream_response(raw_request, generator):
++    args = getattr(raw_request.app.state, "args", None)
++    seconds = int(getattr(args, "sse_keep_alive_interval", 0) or 0)
++    if seconds > 0:
++        generator = _pinged(generator, seconds)
++    return StreamingResponse(content=generator, media_type="text/event-stream")
++
++
++async def _pinged(source, seconds):
++    queue: asyncio.Queue = asyncio.Queue(maxsize=1)
++    end = object()
++
++    async def pump():
++        try:
++            async for item in source:
++                await queue.put((item, None))
++        except Exception as exc:  # hand the error to the reader
++            await queue.put((end, exc))
++        else:
++            await queue.put((end, None))
++
++    pump_task = asyncio.create_task(pump())
++    getter = None
++    try:
++        while True:
++            if getter is None:
++                getter = asyncio.ensure_future(queue.get())
++            done, _ = await asyncio.wait({getter}, timeout=seconds)
++            if not done:
++                yield _PING
++                continue
++            item, exc = getter.result()
++            getter = None
++            if item is end:
++                if exc is not None:
++                    raise exc
++                return
++            yield item
++    finally:
++        if getter is not None:
++            getter.cancel()
++        pump_task.cancel()
++        try:
++            await pump_task
++        except BaseException:
++            pass
++        try:
++            await source.aclose()
++        except BaseException:
++            pass
