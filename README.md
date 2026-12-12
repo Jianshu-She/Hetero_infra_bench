@@ -127,14 +127,18 @@ downloads each layer once and reuses it for every image that contains it). We us
 Most of the saving comes from compression. Sharing saves about 1 GB, because the env layer is nearly all
 of each image and every task pins a different version of its project, so no two env layers are equal.
 
-**Status: not pushed yet.** The six images are packed and were checked from a local test registry: each
-one was imported back with Enroot, and in each the starting code scored 0 and the reference patch
-scored 1. Pushing them to `ghcr.io/jianshu-she/hetero-infra-bench/<task_id>:v1` needs a GitHub token
-that was not available; until that is done the pull commands below do not work, and you have to build
-the images yourself. After the first push, each package on ghcr.io must also be set to public on its
-GitHub settings page before others can pull it without logging in.
+**Status: pushed on 2026-12-12, still private.** All six images are at
+`ghcr.io/jianshu-she/hetero-infra-bench/<task_id>:v1`; for each one the digest on ghcr.io equals the
+digest in the local registry it was copied from. A new package on ghcr.io is private until its
+visibility is set to public on its GitHub settings page, so until that is done the pull commands below
+need a login (`docker login ghcr.io`, or for Enroot an entry for ghcr.io in `~/.config/enroot/.credentials`).
 
-Pull, once pushed:
+What was checked: an earlier packing of the same six images with the same script was imported back
+with Enroot from a local registry, and in each the starting code scored 0 and the reference patch
+scored 1. The pushed images are a second packing from the same `.sqsh` files; they have not been
+imported and scored again.
+
+Pull:
 
 ```bash
 # Docker: a shell in the repository, with the Python environment first on PATH (add --gpus all for GPU tasks)
