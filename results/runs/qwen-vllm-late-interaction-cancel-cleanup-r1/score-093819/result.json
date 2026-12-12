@@ -1,0 +1,1 @@
+{"task":"vllm-late-interaction-cancel-cleanup","run":"qwen-vllm-late-interaction-cancel-cleanup-r1","exit_code":1,"reward":0,"summary":"1 failed, 18 passed in 36.57s"}

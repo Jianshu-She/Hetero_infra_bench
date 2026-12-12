@@ -1,0 +1,285 @@
+diff --git a/vllm/entrypoints/pooling/base/serving.py b/vllm/entrypoints/pooling/base/serving.py
+index 42357f7..3e857e9 100644
+--- a/vllm/entrypoints/pooling/base/serving.py
++++ b/vllm/entrypoints/pooling/base/serving.py
+@@ -183,6 +183,7 @@ class PoolingBaseServing(ABC, BaseServing):
+ 
+             generators.append(generator)
+ 
++        ctx.result_generators = generators
+         ctx.result_generator = merge_async_iterators(*generators)
+ 
+     async def _collect_batch(
+diff --git a/vllm/entrypoints/pooling/scoring/serving.py b/vllm/entrypoints/pooling/scoring/serving.py
+index da1feb6..6fa3d4e 100644
+--- a/vllm/entrypoints/pooling/scoring/serving.py
++++ b/vllm/entrypoints/pooling/scoring/serving.py
+@@ -1,6 +1,9 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+ 
++import asyncio
++import contextlib
++
+ from fastapi.responses import JSONResponse, Response
+ 
+ from vllm import PoolingParams
+@@ -32,6 +35,17 @@ from .types import ScoreInput
+ 
+ logger = init_logger(__name__)
+ 
++# Upper bound, in seconds, on how long a failed or cancelled late-interaction
++# request keeps waiting for its engine-side cleanup (stopping result streams,
++# aborting in-flight requests, releasing cached query embeddings). Read at
++# use time so it can be adjusted at run time.
++_LATE_INTERACTION_CLEANUP_TIMEOUT_SECONDS = 10.0
++
++# Strong references to cleanup tasks that outlive their handler (it gave up
++# waiting after the timeout above). Keeps them alive so their abort/release
++# still runs.
++_pending_late_interaction_cleanups: set[asyncio.Task[None]] = set()
++
+ 
+ class ServingScores(PoolingServing):
+     request_id_prefix = "score"
+@@ -200,30 +214,135 @@ class ServingScores(PoolingServing):
+             await self._flash_late_interaction_encode_queries(ctx)
+             # stage 2: encode docs and return scalar scores from workers.
+             await self._flash_late_interaction_encode_docs(ctx)
+-        except BaseException:
++        except BaseException as exc:
++            # A failed or disconnected request must not leave engine requests
++            # running or query embeddings cached on the workers. The cleanup
++            # runs in a separate task, so cancelling this handler cannot
++            # interrupt it, and it is time-bounded, so a stuck engine cannot
++            # hold the handler open forever.
++            cancelled_during_cleanup = await self._cleanup_flash_late_interaction(ctx)
++            if isinstance(exc, asyncio.CancelledError) or cancelled_during_cleanup:
++                # A cancellation must never be swallowed, even when the
++                # cleanup was started by an ordinary error.
++                raise asyncio.CancelledError() from None
++            raise exc
++
++        return await self._postprocessing_async(self.io_processor, ctx)
++
++    async def _cleanup_flash_late_interaction(self, ctx: ScoringServeContext) -> bool:
++        """Stop in-flight streams, abort engine requests, release cached queries.
++
++        The work runs in a separate task so that cancelling this handler
++        cannot interrupt it. This coroutine waits for it for at most
++        `_LATE_INTERACTION_CLEANUP_TIMEOUT_SECONDS` and returns True if
++        this handler was cancelled while waiting. Errors raised by the
++        cleanup are only logged, never propagated.
++        """
++        task = asyncio.create_task(
++            self._run_late_interaction_cleanup(ctx),
++            name=f"late-interaction-cleanup-{ctx.request_id}",
++        )
++        _pending_late_interaction_cleanups.add(task)
++        task.add_done_callback(_pending_late_interaction_cleanups.discard)
++
++        loop = asyncio.get_running_loop()
++        # Read the timeout at use time; the deadline is fixed for the whole
++        # wait, so repeated cancellations neither shorten nor restart it.
++        deadline = loop.time() + _LATE_INTERACTION_CLEANUP_TIMEOUT_SECONDS
++        cancelled = False
++        while not task.done():
++            timeout = deadline - loop.time()
++            if timeout <= 0:
++                logger.warning(
++                    "Timed out after %s s waiting for late-interaction "
++                    "cleanup of request %s; it continues in the background.",
++                    _LATE_INTERACTION_CLEANUP_TIMEOUT_SECONDS,
++                    ctx.request_id,
++                )
++                break
+             try:
+-                await self._cleanup_flash_late_interaction(ctx)
++                # shield(): a timeout or a cancellation of this handler only
++                # cancels the shield, never the cleanup task itself.
++                await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
++            except TimeoutError:
++                logger.warning(
++                    "Timed out after %s s waiting for late-interaction "
++                    "cleanup of request %s; it continues in the background.",
++                    _LATE_INTERACTION_CLEANUP_TIMEOUT_SECONDS,
++                    ctx.request_id,
++                )
++                break
++            except asyncio.CancelledError:
++                # The cleanup task is unaffected; keep waiting for it to
++                # finish or for the deadline.
++                cancelled = True
+             except Exception:
+-                logger.exception("Failed to clean up late-interaction query cache.")
+-            raise
++                # Defensive: the cleanup task never raises.
++                logger.exception(
++                    "Late-interaction cleanup of request %s failed.",
++                    ctx.request_id,
++                )
++                break
++        return cancelled
+ 
+-        return await self._postprocessing_async(self.io_processor, ctx)
++    async def _run_late_interaction_cleanup(self, ctx: ScoringServeContext) -> None:
++        """Stop the stage's streams, then abort and release. Never raises."""
++        try:
++            await self._stop_late_interaction_streams(ctx)
++        except Exception:
++            logger.exception(
++                "Failed to stop late-interaction result streams for request %s.",
++                ctx.request_id,
++            )
+ 
+-    async def _cleanup_flash_late_interaction(self, ctx: ScoringServeContext) -> None:
+         query_keys = ctx.late_interaction_query_keys
+         if not query_keys:
+             return
+-
+         doc_keys = ctx.late_interaction_doc_keys or []
+ 
+         try:
+             # Stop documents before removing the query tensors they reference.
+             await self.engine_client.abort([*query_keys, *doc_keys])
+-        finally:
++        except Exception:
++            logger.exception(
++                "Failed to abort late-interaction engine requests for request %s.",
++                ctx.request_id,
++            )
++        try:
+             await self.engine_client.collective_rpc(
+                 "release_late_interaction_query_cache",
+                 args=(query_keys,),
+             )
++        except Exception:
++            logger.exception(
++                "Failed to release the late-interaction query cache for request %s.",
++                ctx.request_id,
++            )
++
++    async def _stop_late_interaction_streams(self, ctx: ScoringServeContext) -> None:
++        """Stop the result streams of the stage that was running.
++
++        Waits until every stream has delivered its final output or has been
++        closed or cancelled and finished unwinding, so nothing can submit
++        further engine work while the abort below is in flight.
++        """
++        stream_tasks = ctx.result_generator_tasks or []
++        generators = ctx.result_generators or []
++        ctx.result_generator_tasks = None
++        ctx.result_generators = None
++        if not stream_tasks and not generators:
++            return
++        if stream_tasks:
++            for task in stream_tasks:
++                task.cancel()
++            # Wait for the cancelled drivers to finish unwinding their
++            # streams.
++            await asyncio.gather(*stream_tasks, return_exceptions=True)
++        for generator in generators:
++            if generator.ag_frame is None:
++                continue  # exhausted or already closed
++            with contextlib.suppress(BaseException):
++                await generator.aclose()
+ 
+     async def _flash_late_interaction_encode_queries(self, ctx: ScoringServeContext):
+         assert ctx.n_queries is not None
+@@ -267,7 +386,7 @@ class ServingScores(PoolingServing):
+         )
+ 
+         await self._prepare_generators(query_ctx)
+-        await self._collect_batch(query_ctx)
++        await self._collect_late_interaction_stage(ctx, query_ctx)
+         ctx.query_final_res_batch = query_ctx.final_res_batch
+ 
+     async def _flash_late_interaction_encode_docs(self, ctx: ScoringServeContext):
+@@ -310,6 +429,63 @@ class ServingScores(PoolingServing):
+         )
+ 
+         await self._prepare_generators(doc_ctx)
+-        await self._collect_batch(doc_ctx)
++        await self._collect_late_interaction_stage(ctx, doc_ctx)
+ 
+         ctx.final_res_batch = doc_ctx.final_res_batch
++
++    async def _collect_late_interaction_stage(
++        self,
++        ctx: ScoringServeContext,
++        stage_ctx: ScoringServeContext,
++    ) -> None:
++        """Collect one stage's outputs, in input order.
++
++        Every result stream is driven by its own task. The streams and the
++        driver tasks still in flight when the stage ends are recorded on the
++        request context `ctx` so that the cleanup can stop and wait for
++        them before aborting the engine requests.
++        """
++        if stage_ctx.result_generators is None:
++            # _prepare_generators was replaced (e.g. by a test double).
++            ctx.result_generators = None
++            await self._collect_batch(stage_ctx)
++            return
++
++        generators = stage_ctx.result_generators
++        ctx.result_generators = generators
++        num_inputs = len(generators)
++        final_res_batch: list[PoolingRequestOutput | None] = [None] * num_inputs
++
++        loop = asyncio.get_running_loop()
++        pending: dict[asyncio.Task[PoolingRequestOutput], int] = {
++            loop.create_task(generator.__anext__()): i
++            for i, generator in enumerate(generators)
++        }
++        ctx.result_generator_tasks = list(pending)
++
++        try:
++            while pending:
++                done, _ = await asyncio.wait(
++                    pending, return_when=asyncio.FIRST_COMPLETED
++                )
++                for task in done:
++                    i = pending.pop(task)
++                    try:
++                        res = await task
++                    except StopAsyncIteration:
++                        # Stream ended without a final output; reported below.
++                        continue
++                    if res.error is not None:
++                        raise res.error.to_exception()
++                    final_res_batch[i] = res
++                    pending[loop.create_task(generators[i].__anext__())] = i
++                ctx.result_generator_tasks = list(pending)
++            if None in final_res_batch:
++                raise ValueError("Failed to generate results for all prompts")
++            stage_ctx.final_res_batch = [
++                res for res in final_res_batch if res is not None
++            ]
++        finally:
++            for task in pending:
++                task.cancel()
++            ctx.result_generator_tasks = list(pending)
+diff --git a/vllm/entrypoints/pooling/types.py b/vllm/entrypoints/pooling/types.py
+index 27ea1f2..2eba30e 100644
+--- a/vllm/entrypoints/pooling/types.py
++++ b/vllm/entrypoints/pooling/types.py
+@@ -1,5 +1,6 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++import asyncio
+ import time
+ from collections.abc import AsyncGenerator, Callable, Generator, Sequence
+ from dataclasses import dataclass, field
+@@ -131,6 +132,11 @@ class PoolingServeContext(Generic[PoolingRequestT]):
+     query_final_res_batch: list[PoolingRequestOutput] | None = None
+     late_interaction_query_keys: list[str] | None = None
+     late_interaction_doc_keys: list[str] | None = None
++    # Individual encode() result streams prepared for the last stage, and the
++    # driver tasks of the stage that was running. The flash-late-interaction
++    # cleanup uses both to stop in-flight streams before aborting requests.
++    result_generators: list[AsyncGenerator["PoolingRequestOutput", None]] | None = None
++    result_generator_tasks: list[asyncio.Task["PoolingRequestOutput"]] | None = None
+ 
+ 
+ @dataclass(kw_only=True, slots=True)

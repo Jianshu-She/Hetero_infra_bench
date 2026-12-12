@@ -1,0 +1,1 @@
+{"task":"vllm-queue-admission-limits","run":"qwen-vllm-queue-admission-limits-r3","exit_code":1,"reward":0,"summary":"14 failed, 66 passed, 2 warnings in 41.31s"}

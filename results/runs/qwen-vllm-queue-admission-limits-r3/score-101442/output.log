@@ -1,0 +1,251 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+.......................FFFF.....FFFF...........FFFFFF................... [ 90%]
+........                                                                 [100%]
+=================================== FAILURES ===================================
+________________ test_check_admission_reflects_the_current_load ________________
+
+    async def test_check_admission_reflects_the_current_load():
+        overflow = exc_class("QueueOverflowError")
+        llm = make_llm(max_num_queued_reqs=4)
+>       assert llm.check_admission() is None
+E       assert <coroutine object AsyncLLM.check_admission at 0x152a18f584a0> is None
+E        +  where <coroutine object AsyncLLM.check_admission at 0x152a18f584a0> = check_admission()
+E        +    where check_admission = <_helpers._BareAsyncLLM object at 0x152a191e6690>.check_admission
+
+test_admission_engine.py:312: AssertionError
+_______________________ test_check_admission_token_limit _______________________
+
+    async def test_check_admission_token_limit():
+        too_many_tokens = exc_class("MaxQueuedTokensError")
+        llm = make_llm(max_num_queued_tokens=50)
+>       assert llm.check_admission() is None
+E       assert <coroutine object AsyncLLM.check_admission at 0x152a18f5b3e0> is None
+E        +  where <coroutine object AsyncLLM.check_admission at 0x152a18f5b3e0> = check_admission()
+E        +    where check_admission = <_helpers._BareAsyncLLM object at 0x152a19068ef0>.check_admission
+
+test_admission_engine.py:333: AssertionError
+______________ test_check_admission_without_limits_never_rejects _______________
+
+    async def test_check_admission_without_limits_never_rejects():
+        llm = make_llm()
+        if not hasattr(llm, "check_admission"):
+            pytest.fail("AsyncLLM.check_admission does not exist")
+        for i in range(10):
+            await submit(llm, f"req{i}", prompt_len=1000)
+>       assert llm.check_admission() is None
+E       assert <coroutine object AsyncLLM.check_admission at 0x152a19008c80> is None
+E        +  where <coroutine object AsyncLLM.check_admission at 0x152a19008c80> = check_admission()
+E        +    where check_admission = <_helpers._BareAsyncLLM object at 0x152a19068bc0>.check_admission
+
+test_admission_engine.py:347: AssertionError
+__________ test_engine_client_interface_accepts_everything_by_default __________
+
+    def test_engine_client_interface_accepts_everything_by_default():
+        """Other engine clients need not know about the limits."""
+        if not hasattr(EngineClient, "check_admission"):
+            pytest.fail("EngineClient.check_admission does not exist")
+        assert "check_admission" not in EngineClient.__abstractmethods__
+        stand_in = object()
+>       assert EngineClient.check_admission(stand_in) is None
+E       assert <coroutine object EngineClient.check_admission at 0x152a19002c20> is None
+E        +  where <coroutine object EngineClient.check_admission at 0x152a19002c20> = <function EngineClient.check_admission at 0x152a1b75ec00>(<object object at 0x152a191d99f0>)
+E        +    where <function EngineClient.check_admission at 0x152a1b75ec00> = EngineClient.check_admission
+
+test_admission_engine.py:357: AssertionError
+_______________ test_request_is_served_when_there_is_room[chat] ________________
+
+endpoint = 'chat'
+
+    @pytest.mark.parametrize("endpoint", ENDPOINTS)
+    def test_request_is_served_when_there_is_room(endpoint):
+        engine = _Engine(free=None)
+        response = _post(_client(engine), endpoint)
+>       assert response.status_code == 200, response.text
+E       AssertionError: {"error":{"message":"object NoneType can't be used in 'await' expression","type":"BadRequestError","param":null,"code":400}}
+E       assert 400 == 200
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+
+test_admission_http.py:221: AssertionError
+____________ test_request_is_served_when_there_is_room[completion] _____________
+
+endpoint = 'completion'
+
+    @pytest.mark.parametrize("endpoint", ENDPOINTS)
+    def test_request_is_served_when_there_is_room(endpoint):
+        engine = _Engine(free=None)
+        response = _post(_client(engine), endpoint)
+>       assert response.status_code == 200, response.text
+E       AssertionError: {"error":{"message":"object NoneType can't be used in 'await' expression","type":"BadRequestError","param":null,"code":400}}
+E       assert 400 == 200
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+
+test_admission_http.py:221: AssertionError
+________________ test_stream_is_served_when_there_is_room[chat] ________________
+
+endpoint = 'chat'
+
+    @pytest.mark.parametrize("endpoint", ENDPOINTS)
+    def test_stream_is_served_when_there_is_room(endpoint):
+        engine = _Engine(free=None)
+        response = _post(_client(engine), endpoint, stream=True)
+>       assert response.status_code == 200, response.text
+E       AssertionError: {"error":{"message":"object NoneType can't be used in 'await' expression","type":"BadRequestError","param":null,"code":400}}
+E       assert 400 == 200
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+
+test_admission_http.py:232: AssertionError
+_____________ test_stream_is_served_when_there_is_room[completion] _____________
+
+endpoint = 'completion'
+
+    @pytest.mark.parametrize("endpoint", ENDPOINTS)
+    def test_stream_is_served_when_there_is_room(endpoint):
+        engine = _Engine(free=None)
+        response = _post(_client(engine), endpoint, stream=True)
+>       assert response.status_code == 200, response.text
+E       AssertionError: {"error":{"message":"object NoneType can't be used in 'await' expression","type":"BadRequestError","param":null,"code":400}}
+E       assert 400 == 200
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+
+test_admission_http.py:232: AssertionError
+____________ test_request_for_n_results_needs_n_places[chat-False] _____________
+
+endpoint = 'chat', stream = False
+
+    @pytest.mark.parametrize("stream", [False, True])
+    @pytest.mark.parametrize("endpoint", ENDPOINTS)
+    def test_request_for_n_results_needs_n_places(endpoint, stream):
+        engine = _Engine(free=2)
+        client = _client(engine)
+    
+        response = _post(client, endpoint, n=3, stream=stream)
+        _assert_refused(response, engine)
+    
+        response = _post(client, endpoint, n=2, stream=stream)
+>       assert response.status_code == 200, response.text
+E       AssertionError: {"error":{"message":"object NoneType can't be used in 'await' expression","type":"BadRequestError","param":null,"code":400}}
+E       assert 400 == 200
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+
+test_admission_http.py:285: AssertionError
+_____________ test_request_for_n_results_needs_n_places[chat-True] _____________
+
+endpoint = 'chat', stream = True
+
+    @pytest.mark.parametrize("stream", [False, True])
+    @pytest.mark.parametrize("endpoint", ENDPOINTS)
+    def test_request_for_n_results_needs_n_places(endpoint, stream):
+        engine = _Engine(free=2)
+        client = _client(engine)
+    
+        response = _post(client, endpoint, n=3, stream=stream)
+        _assert_refused(response, engine)
+    
+        response = _post(client, endpoint, n=2, stream=stream)
+>       assert response.status_code == 200, response.text
+E       AssertionError: {"error":{"message":"object NoneType can't be used in 'await' expression","type":"BadRequestError","param":null,"code":400}}
+E       assert 400 == 200
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+
+test_admission_http.py:285: AssertionError
+_________ test_request_for_n_results_needs_n_places[completion-False] __________
+
+endpoint = 'completion', stream = False
+
+    @pytest.mark.parametrize("stream", [False, True])
+    @pytest.mark.parametrize("endpoint", ENDPOINTS)
+    def test_request_for_n_results_needs_n_places(endpoint, stream):
+        engine = _Engine(free=2)
+        client = _client(engine)
+    
+        response = _post(client, endpoint, n=3, stream=stream)
+        _assert_refused(response, engine)
+    
+        response = _post(client, endpoint, n=2, stream=stream)
+>       assert response.status_code == 200, response.text
+E       AssertionError: {"error":{"message":"object NoneType can't be used in 'await' expression","type":"BadRequestError","param":null,"code":400}}
+E       assert 400 == 200
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+
+test_admission_http.py:285: AssertionError
+__________ test_request_for_n_results_needs_n_places[completion-True] __________
+
+endpoint = 'completion', stream = True
+
+    @pytest.mark.parametrize("stream", [False, True])
+    @pytest.mark.parametrize("endpoint", ENDPOINTS)
+    def test_request_for_n_results_needs_n_places(endpoint, stream):
+        engine = _Engine(free=2)
+        client = _client(engine)
+    
+        response = _post(client, endpoint, n=3, stream=stream)
+        _assert_refused(response, engine)
+    
+        response = _post(client, endpoint, n=2, stream=stream)
+>       assert response.status_code == 200, response.text
+E       AssertionError: {"error":{"message":"object NoneType can't be used in 'await' expression","type":"BadRequestError","param":null,"code":400}}
+E       assert 400 == 200
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+
+test_admission_http.py:285: AssertionError
+_____________ test_endpoint_asks_with_the_number_of_results[chat] ______________
+
+endpoint = 'chat'
+
+    @pytest.mark.parametrize("endpoint", ENDPOINTS)
+    def test_endpoint_asks_with_the_number_of_results(endpoint):
+        engine = _Engine(free=None)
+        client = _client(engine)
+>       assert _post(client, endpoint).status_code == 200
+E       AssertionError: assert 400 == 200
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+E        +    where <Response [400 Bad Request]> = _post(<starlette.testclient.TestClient object at 0x152a18fdec30>, 'chat')
+
+test_admission_http.py:297: AssertionError
+__________ test_endpoint_asks_with_the_number_of_results[completion] ___________
+
+endpoint = 'completion'
+
+    @pytest.mark.parametrize("endpoint", ENDPOINTS)
+    def test_endpoint_asks_with_the_number_of_results(endpoint):
+        engine = _Engine(free=None)
+        client = _client(engine)
+>       assert _post(client, endpoint).status_code == 200
+E       AssertionError: assert 400 == 200
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+E        +    where <Response [400 Bad Request]> = _post(<starlette.testclient.TestClient object at 0x152a190a2ea0>, 'completion')
+
+test_admission_http.py:297: AssertionError
+=============================== warnings summary ===============================
+test_admission_http.py::test_request_is_served_when_there_is_room[completion]
+  /opt/venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:1144: RuntimeWarning: coroutine 'AsyncLLM.check_admission' was never awaited
+    def _generate_schema_inner(self, obj: Any, origin: Any | None = PydanticUndefined) -> core_schema.CoreSchema:
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_admission_http.py::test_request_is_served_when_there_is_room[completion]
+  /opt/venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:1144: RuntimeWarning: coroutine 'EngineClient.check_admission' was never awaited
+    def _generate_schema_inner(self, obj: Any, origin: Any | None = PydanticUndefined) -> core_schema.CoreSchema:
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test_admission_engine.py::test_check_admission_reflects_the_current_load
+FAILED test_admission_engine.py::test_check_admission_token_limit - assert <c...
+FAILED test_admission_engine.py::test_check_admission_without_limits_never_rejects
+FAILED test_admission_engine.py::test_engine_client_interface_accepts_everything_by_default
+FAILED test_admission_http.py::test_request_is_served_when_there_is_room[chat]
+FAILED test_admission_http.py::test_request_is_served_when_there_is_room[completion]
+FAILED test_admission_http.py::test_stream_is_served_when_there_is_room[chat]
+FAILED test_admission_http.py::test_stream_is_served_when_there_is_room[completion]
+FAILED test_admission_http.py::test_request_for_n_results_needs_n_places[chat-False]
+FAILED test_admission_http.py::test_request_for_n_results_needs_n_places[chat-True]
+FAILED test_admission_http.py::test_request_for_n_results_needs_n_places[completion-False]
+FAILED test_admission_http.py::test_request_for_n_results_needs_n_places[completion-True]
+FAILED test_admission_http.py::test_endpoint_asks_with_the_number_of_results[chat]
+FAILED test_admission_http.py::test_endpoint_asks_with_the_number_of_results[completion]
+14 failed, 66 passed, 2 warnings in 41.31s

@@ -1,0 +1,729 @@
+diff --git a/vllm/config/scheduler.py b/vllm/config/scheduler.py
+index bcff098..2561afb 100644
+--- a/vllm/config/scheduler.py
++++ b/vllm/config/scheduler.py
+@@ -55,11 +55,25 @@ class SchedulerConfig:
+ 
+     max_num_scheduled_tokens: int | None = Field(default=None, ge=0)
+     """Maximum number of tokens that the scheduler may issue in a single iteration.
+-    
++
+     This is usually equal to max_num_batched_tokens, but can be smaller in cases
+     when the model might append tokens into the batch (such as speculative decoding).
+     Defaults to max_num_batched_tokens."""
+ 
++    max_num_queued_reqs: int | None = Field(default=None, ge=0)
++    """Maximum number of unfinished requests the API process may admit, where a
++    request asking for n results occupies n places (pooling requests occupy one
++    place). New requests that would put the server over this limit are refused
++    with HTTP 503 so that load balancers can retry them elsewhere. 0 refuses
++    every new request. None (the default) disables the limit."""
++
++    max_num_queued_tokens: int | None = Field(default=None, ge=0)
++    """Maximum number of prompt tokens across unfinished requests for which the
++    engine has not yet reported any output. New requests are refused with
++    HTTP 503 while that sum has reached this limit; the new request's own
++    prompt is not counted. 0 refuses every new request. None (the default)
++    disables the limit."""
++
+     max_num_seqs: int = Field(default=DEFAULT_MAX_NUM_SEQS, ge=1)
+     """Maximum number of sequences to be processed in a single iteration.
+ 
+diff --git a/vllm/engine/arg_utils.py b/vllm/engine/arg_utils.py
+index d117fed..77a62bb 100644
+--- a/vllm/engine/arg_utils.py
++++ b/vllm/engine/arg_utils.py
+@@ -365,6 +365,7 @@ def _compute_kwargs(cls: ConfigType) -> dict[str, dict[str, Any]]:
+             human_readable_int_args = {
+                 "max_num_batched_tokens",
+                 "max_num_scheduled_tokens",
++                "max_num_queued_tokens",
+                 "kv_cache_memory_bytes",
+                 "safetensors_prefetch_block_size",
+             }
+@@ -542,6 +543,8 @@ class EngineArgs:
+     kv_cache_memory_bytes: int | None = CacheConfig.kv_cache_memory_bytes
+     max_num_batched_tokens: int | None = None
+     max_num_scheduled_tokens: int | None = None
++    max_num_queued_reqs: int | None = None
++    max_num_queued_tokens: int | None = None
+     long_prefill_token_threshold: int = SchedulerConfig.long_prefill_token_threshold
+     max_num_seqs: int | None = None
+     max_logprobs: int = ModelConfig.max_logprobs
+@@ -1547,6 +1550,20 @@ class EngineArgs:
+                 "default": None,
+             },
+         )
++        scheduler_group.add_argument(
++            "--max-num-queued-reqs",
++            **{
++                **scheduler_kwargs["max_num_queued_reqs"],
++                "default": None,
++            },
++        )
++        scheduler_group.add_argument(
++            "--max-num-queued-tokens",
++            **{
++                **scheduler_kwargs["max_num_queued_tokens"],
++                "default": None,
++            },
++        )
+         scheduler_group.add_argument(
+             "--max-num-seqs",
+             **{
+@@ -2347,6 +2364,8 @@ class EngineArgs:
+             runner_type=model_config.runner_type,
+             max_num_batched_tokens=self.max_num_batched_tokens,
+             max_num_scheduled_tokens=self.max_num_scheduled_tokens,
++            max_num_queued_reqs=self.max_num_queued_reqs,
++            max_num_queued_tokens=self.max_num_queued_tokens,
+             max_num_seqs=self.max_num_seqs,
+             max_model_len=model_config.max_model_len,
+             enable_chunked_prefill=self.enable_chunked_prefill,
+diff --git a/vllm/engine/protocol.py b/vllm/engine/protocol.py
+index 0f61b73..03c6586 100644
+--- a/vllm/engine/protocol.py
++++ b/vllm/engine/protocol.py
+@@ -100,6 +100,29 @@ class EngineClient(ABC):
+         """Generate outputs for a request from a pooling model."""
+         ...
+ 
++    def check_admission(self, n: int = 1, request_id: str | None = None) -> None:
++        """Check whether a new request occupying ``n`` places may be
++        admitted right now.
++
++        Engines that enforce admission limits (e.g. ``max_num_queued_reqs``
++        or ``max_num_queued_tokens``) raise a
++        `vllm.exceptions.GracefulHTTPError` subclass when the request must
++        be refused. The default implementation always allows admission.
++        This check changes no state; requests that pass it can still be
++        refused when they are actually added.
++
++        Args:
++            n: Number of places the request occupies (its sampling ``n``
++                for generation requests, 1 otherwise).
++            request_id: Optional request id, used for logging only.
++
++        Raises:
++            vllm.exceptions.GracefulHTTPError: If the request must be
++                refused (e.g. ``QueueOverflowError`` or
++                ``MaxQueuedTokensError``, both mapped to HTTP 503).
++        """
++        return None
++
+     @abstractmethod
+     async def abort(self, request_id: str | Iterable[str]) -> None:
+         """Abort a request.
+diff --git a/vllm/entrypoints/generate/generative_scoring/serving.py b/vllm/entrypoints/generate/generative_scoring/serving.py
+index 55b6951..3976f50 100644
+--- a/vllm/entrypoints/generate/generative_scoring/serving.py
++++ b/vllm/entrypoints/generate/generative_scoring/serving.py
+@@ -196,6 +196,11 @@ class ServingGenerativeScoring(BaseServing):
+         if self.engine_client.errored:
+             raise self.engine_client.dead_error
+ 
++        # Each item is scored with its own generation, so the request
++        # occupies one place per item. Refuse with HTTP 503 if
++        # admitting it would put the server over its admission limits.
++        self.engine_client.check_admission(n=len(request.items))
++
+         # Get tokenizer
+         tokenizer = self.renderer.tokenizer
+         if tokenizer is None:
+diff --git a/vllm/entrypoints/openai/chat_completion/serving.py b/vllm/entrypoints/openai/chat_completion/serving.py
+index d8755ed..636c265 100644
+--- a/vllm/entrypoints/openai/chat_completion/serving.py
++++ b/vllm/entrypoints/openai/chat_completion/serving.py
+@@ -241,6 +241,11 @@ class OpenAIServingChat(GenerateBaseServing):
+         if self.engine_client.errored:
+             raise self.engine_client.dead_error
+ 
++        # Refuse with HTTP 503 if admitting the request would put the
++        # server over its admission limits (max_num_queued_reqs /
++        # max_num_queued_tokens).
++        self.engine_client.check_admission(n=request.n)
++
+         return await self.online_renderer.render_chat(request)
+ 
+     async def create_chat_completion(
+diff --git a/vllm/entrypoints/openai/completion/serving.py b/vllm/entrypoints/openai/completion/serving.py
+index d5fb355..fcabf22 100644
+--- a/vllm/entrypoints/openai/completion/serving.py
++++ b/vllm/entrypoints/openai/completion/serving.py
+@@ -108,6 +108,11 @@ class OpenAIServingCompletion(GenerateBaseServing):
+         if self.engine_client.errored:
+             raise self.engine_client.dead_error
+ 
++        # Refuse with HTTP 503 if admitting the request would put the
++        # server over its admission limits (max_num_queued_reqs /
++        # max_num_queued_tokens).
++        self.engine_client.check_admission(n=request.n)
++
+         return await self.online_renderer.render_completion(request)
+ 
+     async def create_completion(
+diff --git a/vllm/entrypoints/openai/responses/serving.py b/vllm/entrypoints/openai/responses/serving.py
+index 5ac5a69..71ceac6 100644
+--- a/vllm/entrypoints/openai/responses/serving.py
++++ b/vllm/entrypoints/openai/responses/serving.py
+@@ -356,6 +356,11 @@ class OpenAIServingResponses(GenerateBaseServing):
+         if self.engine_client.errored:
+             raise self.engine_client.dead_error
+ 
++        # Refuse with HTTP 503 if admitting the request would put the
++        # server over its admission limits (max_num_queued_reqs /
++        # max_num_queued_tokens).
++        self.engine_client.check_admission()
++
+         if request.store and not self.enable_store:
+             # Disable the store option.
+             # NOTE(woosuk): Although returning an error is possible, we opted
+diff --git a/vllm/entrypoints/scale_out/token_in_token_out/serving.py b/vllm/entrypoints/scale_out/token_in_token_out/serving.py
+index d63f904..65e9ad2 100644
+--- a/vllm/entrypoints/scale_out/token_in_token_out/serving.py
++++ b/vllm/entrypoints/scale_out/token_in_token_out/serving.py
+@@ -116,6 +116,11 @@ class ServingTokens(GenerateBaseServing):
+         if self.engine_client.errored:
+             raise self.engine_client.dead_error
+ 
++        # Refuse with HTTP 503 if admitting the request would put the
++        # server over its admission limits (max_num_queued_reqs /
++        # max_num_queued_tokens).
++        self.engine_client.check_admission()
++
+         lora_request = None
+         lora_request = self._maybe_get_adapters(request, supports_default_mm_loras=True)
+ 
+diff --git a/vllm/entrypoints/serve/exception_handling/error_response.py b/vllm/entrypoints/serve/exception_handling/error_response.py
+index 6412a30..c7ead93 100644
+--- a/vllm/entrypoints/serve/exception_handling/error_response.py
++++ b/vllm/entrypoints/serve/exception_handling/error_response.py
+@@ -26,6 +26,7 @@ def create_error_response(
+         )
+ 
+         from vllm.exceptions import (
++            GracefulHTTPError,
+             VLLMClientError,
+             VLLMNotFoundError,
+             VLLMServerError,
+@@ -33,7 +34,14 @@ def create_error_response(
+             VLLMValidationError,
+         )
+ 
+-        if isinstance(exc, VLLMValidationError):
++        if isinstance(exc, GracefulHTTPError):
++            # The exception carries its own status (e.g. 503 when the
++            # server refuses a request because it is overloaded).
++            status = HTTPStatus(exc.http_status)
++            err_type = status.phrase
++            status_code = status
++            param = None
++        elif isinstance(exc, VLLMValidationError):
+             err_type = "BadRequestError"
+             status_code = HTTPStatus.BAD_REQUEST
+             param = exc.parameter
+diff --git a/vllm/entrypoints/speech_to_text/base/serving.py b/vllm/entrypoints/speech_to_text/base/serving.py
+index e046230..de4d044 100644
+--- a/vllm/entrypoints/speech_to_text/base/serving.py
++++ b/vllm/entrypoints/speech_to_text/base/serving.py
+@@ -446,6 +446,11 @@ class SpeechToTextBaseServing(GenerateBaseServing):
+         if self.engine_client.errored:
+             raise self.engine_client.dead_error
+ 
++        # Refuse with HTTP 503 if admitting the request would put the
++        # server over its admission limits (max_num_queued_reqs /
++        # max_num_queued_tokens).
++        self.engine_client.check_admission()
++
+         if request.response_format not in [
+             "text",
+             "json",
+diff --git a/vllm/exceptions.py b/vllm/exceptions.py
+index 0d4f1e7..0e32d47 100644
+--- a/vllm/exceptions.py
++++ b/vllm/exceptions.py
+@@ -61,6 +61,57 @@ class VLLMNotFoundError(VLLMClientError):
+     pass
+ 
+ 
++class GracefulHTTPError(VLLMError):
++    """Error that should be surfaced to the client with an explicit HTTP
++    status code instead of the default mapping for its base class.
++
++    The entrypoints map it to an error response whose ``code`` is
++    ``http_status`` and whose ``type`` is the standard phrase for that
++    status (e.g. ``Service Unavailable`` for 503). Unlike
++    `VLLMServerError`, it does not indicate a server failure, so the
++    server keeps running and serving other requests.
++
++    Args:
++        message: The error message describing the failure.
++        http_status: The HTTP status code to return to the client.
++    """
++
++    def __init__(self, message: str, http_status: int) -> None:
++        super().__init__(message)
++        self.message = message
++        self.http_status = http_status
++
++    def __str__(self) -> str:
++        return self.message
++
++
++class QueueOverflowError(GracefulHTTPError):
++    """New requests must be refused (HTTP 503) because admitting one would
++    put the number of unfinished requests over ``max_num_queued_reqs``."""
++
++    def __init__(self) -> None:
++        super().__init__(
++            "The server has too many unfinished requests to accept new "
++            "ones (max_num_queued_reqs reached). Please retry later or "
++            "send the request to another instance.",
++            HTTPStatus.SERVICE_UNAVAILABLE.value,
++        )
++
++
++class MaxQueuedTokensError(GracefulHTTPError):
++    """New requests must be refused (HTTP 503) because the prompt tokens of
++    unfinished requests waiting for their first output have reached
++    ``max_num_queued_tokens``."""
++
++    def __init__(self) -> None:
++        super().__init__(
++            "The server has too many queued prompt tokens to accept new "
++            "requests (max_num_queued_tokens reached). Please retry later "
++            "or send the request to another instance.",
++            HTTPStatus.SERVICE_UNAVAILABLE.value,
++        )
++
++
+ class LoRAAdapterNotFoundError(VLLMNotFoundError):
+     """Exception raised when a LoRA adapter is not found.
+ 
+diff --git a/vllm/v1/engine/async_llm.py b/vllm/v1/engine/async_llm.py
+index dd5cb2c..28e216f 100644
+--- a/vllm/v1/engine/async_llm.py
++++ b/vllm/v1/engine/async_llm.py
+@@ -21,7 +21,12 @@ from vllm.distributed.weight_transfer.base import (
+ from vllm.engine.arg_utils import AsyncEngineArgs
+ from vllm.engine.protocol import EngineClient, StreamingInput
+ from vllm.entrypoints.serve.elastic_ep.middleware import set_scaling_elastic_ep
+-from vllm.exceptions import VLLMClientError, VLLMValidationError
++from vllm.exceptions import (
++    MaxQueuedTokensError,
++    QueueOverflowError,
++    VLLMClientError,
++    VLLMValidationError,
++)
+ from vllm.inputs import EngineInput, PromptType
+ from vllm.logger import init_logger
+ from vllm.lora.request import LoRARequest
+@@ -72,6 +77,11 @@ class InputStreamError(Exception):
+ class AsyncLLM(EngineClient):
+     """An asynchronous wrapper for the vLLM engine."""
+ 
++    # Places reserved by add_request() calls that are in progress but
++    # whose (child) requests have not yet been registered in the
++    # output processor.
++    _pending_admission_places: int = 0
++
+     def __init__(
+         self,
+         vllm_config: VllmConfig,
+@@ -280,6 +290,77 @@ class AsyncLLM(EngineClient):
+ 
+         return self._supported_tasks
+ 
++    def check_admission(
++        self,
++        n: int = 1,
++        request_id: str | None = None,
++    ) -> None:
++        """Check whether a new request occupying ``n`` places may be
++        admitted right now.
++
++        A request occupies one place per result (its sampling ``n``, one
++        place for pooling requests). The limits come from
++        ``SchedulerConfig.max_num_queued_reqs`` and
++        ``max_num_queued_tokens``; both are disabled by default.
++
++        This check only reads the current engine state and changes
++        nothing; a request that passes it can still be refused when it
++        is actually added, if other requests admitted in the meantime
++        consume the remaining headroom.
++
++        Args:
++            n: Number of places the request occupies.
++            request_id: Optional request id, used for logging only.
++
++        Raises:
++            QueueOverflowError: If admitting the request would put the
++                number of unfinished requests over
++                ``max_num_queued_reqs``.
++            MaxQueuedTokensError: If the prompt tokens of unfinished
++                requests waiting for their first output have reached
++                ``max_num_queued_tokens``.
++        """
++        scheduler_config = self.vllm_config.scheduler_config
++        max_num_queued_reqs = scheduler_config.max_num_queued_reqs
++        max_num_queued_tokens = scheduler_config.max_num_queued_tokens
++        if max_num_queued_reqs is None and max_num_queued_tokens is None:
++            return
++
++        num_unfinished = self._pending_admission_places + sum(
++            state.n or 1 for state in self.output_processor.request_states.values()
++        )
++        if max_num_queued_reqs is not None and num_unfinished + n > max_num_queued_reqs:
++            if request_id is not None:
++                logger.info(
++                    "Refusing request %s: %d unfinished requests + %d new "
++                    "places would exceed max_num_queued_reqs=%d.",
++                    request_id,
++                    num_unfinished,
++                    n,
++                    max_num_queued_reqs,
++                )
++            raise QueueOverflowError()
++
++        if max_num_queued_tokens is not None:
++            # Prompt tokens of unfinished requests that the engine has
++            # not reported any output for yet; the new request's own
++            # prompt is not counted.
++            waiting_prompt_tokens = sum(
++                state.prompt_len
++                for state in self.output_processor.request_states.values()
++                if state.is_prefilling
++            )
++            if waiting_prompt_tokens >= max_num_queued_tokens:
++                if request_id is not None:
++                    logger.info(
++                        "Refusing request %s: %d queued prompt tokens have "
++                        "reached max_num_queued_tokens=%d.",
++                        request_id,
++                        waiting_prompt_tokens,
++                        max_num_queued_tokens,
++                    )
++                raise MaxQueuedTokensError()
++
+     async def add_request(
+         self,
+         request_id: str,
+@@ -306,121 +387,151 @@ class AsyncLLM(EngineClient):
+ 
+         is_pooling = isinstance(params, PoolingParams)
+ 
+-        if (
+-            self.vllm_config.cache_config.kv_sharing_fast_prefill
+-            and not is_pooling
+-            and params.prompt_logprobs
+-        ):
+-            raise VLLMValidationError(
+-                "--kv-sharing-fast-prefill produces incorrect logprobs for "
+-                "prompt tokens, please disable it when the requests need "
+-                "prompt logprobs"
+-            )
+-
+-        if isinstance(prompt, AsyncGenerator):
+-            if reasoning_ended is not None or reasoning_parser_kwargs is not None:
+-                raise NotImplementedError
+-
+-            # Streaming input case.
+-            return await self._add_streaming_input_request(
+-                request_id,
+-                prompt,
+-                params,
+-                arrival_time,
+-                lora_request,
+-                tokenization_kwargs,
+-                trace_headers,
+-                priority,
+-                data_parallel_rank,
+-                session_id,
+-            )
++        # Admission limits: reserve this request's places before any
++        # await so concurrent requests cannot all pass the check
++        # against the same headroom. The places are picked up by the
++        # output processor as the (child) requests register (see
++        # _add_request) and released again if registration never
++        # completes.
++        n_places = 1 if is_pooling else params.n
++        self.check_admission(n_places, request_id)
++        self._pending_admission_places += n_places
++
++        # Internal request ids that this call may register in the
++        # output processor.
++        internal_request_ids: list[str] = []
++        try:
++            if (
++                self.vllm_config.cache_config.kv_sharing_fast_prefill
++                and not is_pooling
++                and params.prompt_logprobs
++            ):
++                raise VLLMValidationError(
++                    "--kv-sharing-fast-prefill produces incorrect logprobs for "
++                    "prompt tokens, please disable it when the requests need "
++                    "prompt logprobs"
++                )
+ 
+-        # Convert Input --> Request.
+-        if isinstance(prompt, EngineCoreRequest):
+-            logger.warning_once(
+-                "Passing EngineCoreRequest to AsyncLLM.generate() and .add_requests() "
+-                "is deprecated and will be removed in the future. You should "
+-                "instead pass the outputs of Renderer.render_cmpl() or "
+-                "Renderer.render_chat()."
+-            )
++            if isinstance(prompt, AsyncGenerator):
++                if reasoning_ended is not None or reasoning_parser_kwargs is not None:
++                    raise NotImplementedError
+ 
+-            request = prompt
+-            if request_id != request.request_id:
+-                logger.warning_once(
+-                    "AsyncLLM.add_request() was passed a request_id parameter that "
+-                    "does not match the EngineCoreRequest.request_id attribute. The "
+-                    "latter will be used, and the former will be ignored."
+-                )
+-        else:
+-            if isinstance(prompt, dict) and "type" in prompt:
+-                # Rendered EngineInput; no blocking preprocessing needed.
+-                request = self.input_processor.process_inputs(
++                # Streaming input case. The request registers (and
++                # claims its reserved places) once the first input
++                # chunk is processed by the background task below.
++                return await self._add_streaming_input_request(
+                     request_id,
+                     prompt,
+                     params,
+-                    supported_tasks=await self.get_supported_tasks(),
+-                    arrival_time=arrival_time,
+-                    lora_request=lora_request,
+-                    tokenization_kwargs=tokenization_kwargs,
+-                    trace_headers=trace_headers,
+-                    priority=priority,
+-                    data_parallel_rank=data_parallel_rank,
+-                    session_id=session_id,
++                    arrival_time,
++                    lora_request,
++                    tokenization_kwargs,
++                    trace_headers,
++                    priority,
++                    data_parallel_rank,
++                    session_id,
+                 )
+-            else:
+-                # Raw prompts require tokenization and possibly multimodal
+-                # processing, which must not block the event loop.
+-                request = await self.input_processor.process_inputs_async(
+-                    request_id,
+-                    prompt,
+-                    params,
+-                    supported_tasks=await self.get_supported_tasks(),
+-                    arrival_time=arrival_time,
+-                    lora_request=lora_request,
+-                    tokenization_kwargs=tokenization_kwargs,
+-                    trace_headers=trace_headers,
+-                    priority=priority,
+-                    data_parallel_rank=data_parallel_rank,
+-                    session_id=session_id,
++
++            # Convert Input --> Request.
++            if isinstance(prompt, EngineCoreRequest):
++                logger.warning_once(
++                    "Passing EngineCoreRequest to AsyncLLM.generate() "
++                    "and .add_requests() is deprecated and will be "
++                    "removed in the future. You should instead pass "
++                    "the outputs of Renderer.render_cmpl() or "
++                    "Renderer.render_chat()."
+                 )
+-            prompt_text, _, _ = extract_prompt_components(self.model_config, prompt)
+ 
+-        if reasoning_ended is not None:
+-            request.reasoning_ended = reasoning_ended
+-        if reasoning_parser_kwargs is not None:
+-            request.reasoning_parser_kwargs = reasoning_parser_kwargs
++                request = prompt
++                if request_id != request.request_id:
++                    logger.warning_once(
++                        "AsyncLLM.add_request() was passed a "
++                        "request_id parameter that does not match "
++                        "the EngineCoreRequest.request_id attribute. "
++                        "The latter will be used, and the former "
++                        "will be ignored."
++                    )
++            else:
++                if isinstance(prompt, dict) and "type" in prompt:
++                    # Rendered EngineInput; no blocking preprocessing needed.
++                    request = self.input_processor.process_inputs(
++                        request_id,
++                        prompt,
++                        params,
++                        supported_tasks=await self.get_supported_tasks(),
++                        arrival_time=arrival_time,
++                        lora_request=lora_request,
++                        tokenization_kwargs=tokenization_kwargs,
++                        trace_headers=trace_headers,
++                        priority=priority,
++                        data_parallel_rank=data_parallel_rank,
++                        session_id=session_id,
++                    )
++                else:
++                    # Raw prompts require tokenization and possibly multimodal
++                    # processing, which must not block the event loop.
++                    request = await self.input_processor.process_inputs_async(
++                        request_id,
++                        prompt,
++                        params,
++                        supported_tasks=await self.get_supported_tasks(),
++                        arrival_time=arrival_time,
++                        lora_request=lora_request,
++                        tokenization_kwargs=tokenization_kwargs,
++                        trace_headers=trace_headers,
++                        priority=priority,
++                        data_parallel_rank=data_parallel_rank,
++                        session_id=session_id,
++                    )
++                prompt_text, _, _ = extract_prompt_components(self.model_config, prompt)
+ 
+-        self.input_processor.assign_request_id(request)
++            if reasoning_ended is not None:
++                request.reasoning_ended = reasoning_ended
++            if reasoning_parser_kwargs is not None:
++                request.reasoning_parser_kwargs = reasoning_parser_kwargs
+ 
+-        # We start the output_handler on the first call to add_request() so
+-        # we can call __init__ before the event loop, which enables us
+-        # to handle startup failure gracefully in the OpenAI server.
+-        self._run_output_handler()
++            self.input_processor.assign_request_id(request)
+ 
+-        # Create a new output collector for the request.
+-        queue = RequestOutputCollector(params.output_kind, request.request_id)
++            # We start the output_handler on the first call to add_request() so
++            # we can call __init__ before the event loop, which enables us
++            # to handle startup failure gracefully in the OpenAI server.
++            self._run_output_handler()
+ 
+-        # Use cloned params that may have been updated in process_inputs()
+-        params = request.params
++            # Create a new output collector for the request.
++            queue = RequestOutputCollector(params.output_kind, request.request_id)
+ 
+-        if is_pooling or params.n == 1:
+-            await self._add_request(request, prompt_text, None, 0, queue)
+-            return queue
++            # Use cloned params that may have been updated in process_inputs()
++            params = request.params
+ 
+-        parent_params = params
+-        assert isinstance(parent_params, SamplingParams)
+-
+-        # Fan out child requests (for n>1).
+-        parent_request = ParentRequest(request)
+-        for idx in range(parent_params.n):
+-            request_id, child_params = parent_request.get_child_info(idx)
+-            child_request = request if idx == parent_params.n - 1 else copy(request)
+-            child_request.request_id = request_id
+-            child_request.sampling_params = child_params
+-            await self._add_request(
+-                child_request, prompt_text, parent_request, idx, queue
+-            )
+-        return queue
++            if is_pooling or params.n == 1:
++                internal_request_ids = [request.request_id]
++                await self._add_request(request, prompt_text, None, 0, queue)
++            else:
++                parent_params = params
++                assert isinstance(parent_params, SamplingParams)
++
++                # Fan out child requests (for n>1).
++                parent_request = ParentRequest(request)
++                for idx in range(parent_params.n):
++                    child_id, child_params = parent_request.get_child_info(idx)
++                    internal_request_ids.append(child_id)
++                    child_request = (
++                        request if idx == parent_params.n - 1 else copy(request)
++                    )
++                    child_request.request_id = child_id
++                    child_request.sampling_params = child_params
++                    await self._add_request(
++                        child_request, prompt_text, parent_request, idx, queue
++                    )
++            return queue
++        except BaseException:
++            # Release the places of the (child) requests that never
++            # registered; each registered request already released its
++            # own place in _add_request().
++            states = self.output_processor.request_states
++            registered = sum(1 for rid in internal_request_ids if rid in states)
++            self._pending_admission_places -= n_places - registered
++            raise
+ 
+     async def _add_request(
+         self,
+@@ -431,7 +542,14 @@ class AsyncLLM(EngineClient):
+         queue: RequestOutputCollector,
+     ):
+         # Add the request to OutputProcessor (this process).
++        newly_registered = (
++            request.request_id not in self.output_processor.request_states
++        )
+         self.output_processor.add_request(request, prompt, parent_req, index, queue)
++        if newly_registered:
++            # The request now occupies its place in the output
++            # processor, so it no longer counts as a pending admission.
++            self._pending_admission_places -= 1
+ 
+         # Add the EngineCoreRequest to EngineCore (separate process).
+         await self.engine_core.add_request_async(request)
+@@ -484,6 +602,7 @@ class AsyncLLM(EngineClient):
+ 
+         async def handle_inputs():
+             cancelled = False
++            registered = False
+             try:
+                 async for input_chunk in input_stream:
+                     sp = input_chunk.sampling_params
+@@ -508,6 +627,7 @@ class AsyncLLM(EngineClient):
+                         self.model_config, input_chunk.prompt
+                     )
+                     await self._add_request(req, prompt_text, None, 0, queue)
++                    registered = True
+             except (asyncio.CancelledError, GeneratorExit):
+                 cancelled = True
+             except Exception as error:
+@@ -520,6 +640,10 @@ class AsyncLLM(EngineClient):
+                     # Send empty final request to indicate that inputs have
+                     # finished. Don't send if cancelled (session was aborted).
+                     await self._add_request(final_req, None, None, 0, queue)
++                elif not registered:
++                    # No chunk ever registered a request state, so the
++                    # admission place reserved in add_request() is unused.
++                    self._pending_admission_places -= 1
+ 
+         # Ensure output handler is running.
+         self._run_output_handler()
+@@ -644,6 +768,11 @@ class AsyncLLM(EngineClient):
+                 logger.info("Request %s failed (input error): %s.", request_id, e)
+             raise e.cause from e
+ 
++        # Request refused by the admission limits (server overloaded).
++        # Propagate it unwrapped so it maps to its own HTTP status.
++        except (QueueOverflowError, MaxQueuedTokensError):
++            raise
++
+         # Unexpected error in the generate() task (possibly recoverable).
+         except Exception as e:
+             if q is not None:
+@@ -913,6 +1042,11 @@ class AsyncLLM(EngineClient):
+                 logger.info("Request %s failed (bad request).", request_id)
+             raise
+ 
++        # Request refused by the admission limits (server overloaded).
++        # Propagate it unwrapped so it maps to its own HTTP status.
++        except (QueueOverflowError, MaxQueuedTokensError):
++            raise
++
+         # Unexpected error in the generate() task (possibly recoverable).
+         except Exception as e:
+             if q is not None:

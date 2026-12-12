@@ -1,0 +1,210 @@
+diff --git a/python/sglang/srt/managers/schedule_policy.py b/python/sglang/srt/managers/schedule_policy.py
+index d2af2ad..31be8f7 100644
+--- a/python/sglang/srt/managers/schedule_policy.py
++++ b/python/sglang/srt/managers/schedule_policy.py
+@@ -542,11 +542,26 @@ class SchedulePolicy:
+         temporary_deprioritized: Set[int] = set()
+         self.waiting_queue_radix_tree.reset()
+ 
+-        for r in waiting_queue:
+-            prefix_ids = r.origin_input_ids + r.output_ids
++        entries = [(r, r.origin_input_ids + r.output_ids) for r in waiting_queue]
++
++        # Adopt every request's cache hit before the scratch-tree walk, so the
++        # walk can rank requests by their fresh uncached prefill work.
++        for r, ids in entries:
++            match_kv_cache(r, self.tree_cache, ids)
++
++        if policy == CacheAwarePolicy.SHORTEST_PREFILL_FIRST:
++            # Let each prefix group's shortest member go ahead: walk the
++            # scratch tree in order of uncached prefill work, so that member
++            # is the one inserted and the rest of the group is deprioritized.
++            # The sort is stable, so equal work keeps the waiting-queue order
++            # and that request goes ahead. Other policies keep the
++            # waiting-queue order, where the first member of a group goes
++            # ahead.
++            entries.sort(key=lambda pair: self._shortest_prefill_work(pair[0]))
++
++        for r, prefix_ids in entries:
+             extra_key = r.extra_key
+             cache_salt = r.cache_salt
+-            match_result = match_kv_cache(r, self.tree_cache, prefix_ids)
+ 
+             # NOTE(sang): This logic is for in-batch prefix caching;
+             # If there are more than 1 request that have small matching prefix from
+@@ -556,10 +571,16 @@ class SchedulePolicy:
+             # threshold means we cannot use in-batch prefix caching for short prefixes.
+             # It is kind of common when the engine is long running (e.g., imagine the prefix "the").
+             if r.prefix_len <= IN_BATCH_PREFIX_CACHING_CHECK_THRESHOLD:
++                # Only the leading threshold-many tokens decide whether two
++                # waiting requests share a prefix, so the scratch tree never
++                # stores more than that per request, whatever the prompt length.
++                head_ids = prefix_ids[
++                    :IN_BATCH_PREFIX_CACHING_DEPRIORITIZE_THRESHOLD
++                ]
+                 match_result = self.waiting_queue_radix_tree.match_prefix(
+                     MatchPrefixParams(
+                         key=RadixKey(
+-                            token_ids=prefix_ids,
++                            token_ids=head_ids,
+                             extra_key=extra_key,
+                             cache_salt=cache_salt,
+                         )
+@@ -579,11 +600,11 @@ class SchedulePolicy:
+                     self.waiting_queue_radix_tree.insert(
+                         InsertParams(
+                             key=RadixKey(
+-                                token_ids=prefix_ids,
++                                token_ids=head_ids,
+                                 extra_key=extra_key,
+                                 cache_salt=cache_salt,
+                             ),
+-                            value=torch.empty(len(prefix_ids), dtype=torch.bool),
++                            value=torch.empty(len(head_ids), dtype=torch.bool),
+                         )
+                     )
+         return temporary_deprioritized
+diff --git a/test/registered/unit/managers/test_schedule_policy.py b/test/registered/unit/managers/test_schedule_policy.py
+index 4a33b78..2b0e79c 100644
+--- a/test/registered/unit/managers/test_schedule_policy.py
++++ b/test/registered/unit/managers/test_schedule_policy.py
+@@ -341,5 +341,139 @@ class TestShortestPrefillFirst(CustomTestCase):
+                     )
+ 
+ 
++class TestInBatchPrefixCaching(CustomTestCase):
++    """Regression tests for the in-batch prefix-caching grouping pass.
++
++    Under shortest-prefill-first, the request that goes ahead in a sharing
++    group is the one with the least uncached prefill work (not the first in
++    the queue), and the scratch tree that implements the grouping stores at
++    most the leading IN_BATCH_PREFIX_CACHING_DEPRIORITIZE_THRESHOLD tokens per
++    request, whatever the prompt length.
++    """
++
++    SHARED = list(range(1, 33))  # 32-token shared prefix
++    SHARED_B = list(range(500, 532))  # a second, distinct 32-token prefix
++
++    def setUp(self):
++        override = get_context().override_server_args()
++        override.install()
++        self.addCleanup(override.restore)
++        self._seq = 0
++
++    def make_req(self, rid, tokens, **kwargs):
++        req = _make_req(rid, "", tokens, **kwargs)
++        # Deterministic tie-break: creation order matches the order the test
++        # queues them in.
++        req.time_stats.wait_queue_entry_time = self._seq
++        self._seq += 1
++        return req
++
++    def make_policy(self, name, tree_cache=None):
++        return SchedulePolicy(
++            policy=name,
++            tree_cache=tree_cache or RadixCache.create_simulated(),
++            enable_hierarchical_cache=True,
++            enable_priority_scheduling=False,
++            schedule_low_priority_values_first=False,
++        )
++
++    def _shared_example(self):
++        long = self.make_req("long", self.SHARED + list(range(100, 4100)))  # 4032
++        other = self.make_req("other", list(range(10000, 16000)))  # 6000
++        short = self.make_req("short", self.SHARED + list(range(200, 593)))  # 425
++        return long, other, short
++
++    def test_min_uncached_work_request_goes_ahead(self):
++        long, other, short = self._shared_example()
++        policy = self.make_policy("shortest-prefill-first")
++        queue = policy.calc_priority([long, other, short])
++        # short leads its group; held long is deferred after all non-held.
++        self.assertEqual([r.rid for r in queue], ["short", "other", "long"])
++
++    def test_min_work_request_goes_ahead_anywhere_in_queue(self):
++        for start in range(3):
++            long, other, short = self._shared_example()
++            group = [long, other, short]
++            reqs = [group[(start + i) % 3] for i in range(3)]
++            policy = self.make_policy("shortest-prefill-first")
++            queue = policy.calc_priority(reqs)
++            self.assertEqual(
++                [r.rid for r in queue],
++                ["short", "other", "long"],
++                msg=f"rotation start={start}",
++            )
++
++    def test_min_work_member_of_larger_group(self):
++        g1 = self.make_req("g1", self.SHARED + list(range(100, 1034)))  # 966
++        g2 = self.make_req("g2", self.SHARED + list(range(200, 244)))  # 76
++        g3 = self.make_req("g3", self.SHARED + list(range(300, 324)))  # 56
++        solo = self.make_req("solo", list(range(9000, 9060)))  # 60
++        policy = self.make_policy("shortest-prefill-first")
++        queue = policy.calc_priority([g1, g2, g3, solo])
++        # g3 leads the group; non-held g3, solo; held g2, g1 after.
++        self.assertEqual([r.rid for r in queue], ["g3", "solo", "g2", "g1"])
++
++    def test_each_group_s_min_work_member_goes_ahead(self):
++        a1 = self.make_req("a1", self.SHARED + list(range(100, 1060)))  # 992
++        a2 = self.make_req("a2", self.SHARED + list(range(200, 240)))  # 72
++        b1 = self.make_req("b1", self.SHARED_B + list(range(1000, 1050)))  # 82
++        b2 = self.make_req("b2", self.SHARED_B + list(range(2000, 2020)))  # 52
++        policy = self.make_policy("shortest-prefill-first")
++        queue = policy.calc_priority([a1, b1, a2, b2])
++        # non-held leaders b2, a2 first; held b1, a1 after, each by work.
++        self.assertEqual([r.rid for r in queue], ["b2", "a2", "b1", "a1"])
++
++    def test_extra_key_separates_groups(self):
++        # Same 32 tokens, different extra_key -> different groups -> no holding.
++        e1 = self.make_req("e1", self.SHARED + list(range(100, 132)), extra_key="k1")
++        e2 = self.make_req("e2", self.SHARED + list(range(200, 232)), extra_key="k2")
++        policy = self.make_policy("shortest-prefill-first")
++        queue = policy.calc_priority([e1, e2])
++        self.assertEqual([r.rid for r in queue], ["e1", "e2"])
++
++    def test_same_extra_key_is_one_group(self):
++        s1 = self.make_req("s1", self.SHARED + list(range(100, 140)), extra_key="k")  # 72
++        s2 = self.make_req("s2", self.SHARED + list(range(200, 232)), extra_key="k")  # 64
++        policy = self.make_policy("shortest-prefill-first")
++        queue = policy.calc_priority([s1, s2])
++        self.assertEqual([r.rid for r in queue], ["s2", "s1"])
++
++    def test_cache_salt_separates_groups(self):
++        c1 = self.make_req("c1", self.SHARED + list(range(100, 132)), cache_salt="sal1")
++        c2 = self.make_req("c2", self.SHARED + list(range(200, 232)), cache_salt="sal2")
++        policy = self.make_policy("shortest-prefill-first")
++        queue = policy.calc_priority([c1, c2])
++        self.assertEqual([r.rid for r in queue], ["c1", "c2"])
++
++    def test_scratch_tree_stores_only_leading_tokens(self):
++        big1 = self.make_req("big1", self.SHARED + list(range(100, 5000)))  # 4932
++        big2 = self.make_req("big2", self.SHARED_B + list(range(1000, 9000)))  # 8032
++        big3 = self.make_req("big3", list(range(20000, 28000)))  # 8000
++        policy = self.make_policy("shortest-prefill-first")
++        queue = policy.calc_priority([big1, big2, big3])
++        size = policy.waiting_queue_radix_tree.total_size()
++        self.assertGreater(size, 0)
++        self.assertLessEqual(size, 32 * len(queue))
++        self.assertEqual([r.rid for r in queue], ["big1", "big3", "big2"])
++
++    def test_repeated_calc_priority_stays_consistent(self):
++        long, other, short = self._shared_example()
++        policy = self.make_policy("shortest-prefill-first")
++        for _ in range(3):
++            queue = policy.calc_priority([long, other, short])
++            self.assertEqual([r.rid for r in queue], ["short", "other", "long"])
++        self.assertLessEqual(
++            policy.waiting_queue_radix_tree.total_size(), 32 * 3
++        )
++
++    def test_lpm_keeps_queue_first_leader(self):
++        # The min-work change is gated on shortest-prefill-first; LPM still
++        # lets the first group member in the queue go ahead and defers the rest.
++        long, other, short = self._shared_example()
++        policy = self.make_policy("lpm")
++        queue = policy.calc_priority([long, other, short])
++        self.assertEqual([r.rid for r in queue], ["long", "other", "short"])
++
++
+ if __name__ == "__main__":
+     unittest.main()

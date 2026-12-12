@@ -1,0 +1,19 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+82282 inodes (147004 blocks) to write
+
+
+created 80340 files
+created 9016 directories
+created 1940 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+0
+1
+workspace ready: /home/user/infra-bench/.run/runs/qwen-vllm-streaming-session-abort-zombies-r1/workspace
+agent exit code: 124  events: 830
+patch: /home/user/infra-bench/.run/runs/qwen-vllm-streaming-session-abort-zombies-r1/patch.diff (229 lines)
+diff --git a/vllm/v1/engine/async_llm.py b/vllm/v1/engine/async_llm.py
+diff --git a/vllm/v1/engine/core_client.py b/vllm/v1/engine/core_client.py
+diff --git a/vllm/v1/engine/output_processor.py b/vllm/v1/engine/output_processor.py

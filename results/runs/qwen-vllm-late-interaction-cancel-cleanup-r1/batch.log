@@ -1,0 +1,17 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+93857 inodes (158618 blocks) to write
+
+
+created 91914 files
+created 9199 directories
+created 1941 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+0
+1
+workspace ready: /home/user/infra-bench/.run/runs/qwen-vllm-late-interaction-cancel-cleanup-r1/workspace
+agent exit code: 0  events: 419
+patch: /home/user/infra-bench/.run/runs/qwen-vllm-late-interaction-cancel-cleanup-r1/patch.diff (151 lines)
+diff --git a/vllm/entrypoints/pooling/scoring/serving.py b/vllm/entrypoints/pooling/scoring/serving.py

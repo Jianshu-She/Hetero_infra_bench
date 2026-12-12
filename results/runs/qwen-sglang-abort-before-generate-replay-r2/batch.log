@@ -1,0 +1,19 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+124757 inodes (190333 blocks) to write
+
+
+created 122816 files
+created 12316 directories
+created 1939 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+0
+1
+workspace ready: /home/user/infra-bench/.run/runs/qwen-sglang-abort-before-generate-replay-r2/workspace
+agent exit code: 0  events: 896
+patch: /home/user/infra-bench/.run/runs/qwen-sglang-abort-before-generate-replay-r2/patch.diff (257 lines)
+diff --git a/python/sglang/srt/managers/io_struct.py b/python/sglang/srt/managers/io_struct.py
+diff --git a/python/sglang/srt/managers/multi_tokenizer_mixin.py b/python/sglang/srt/managers/multi_tokenizer_mixin.py
+diff --git a/python/sglang/srt/managers/tokenizer_manager.py b/python/sglang/srt/managers/tokenizer_manager.py

@@ -1,0 +1,476 @@
+diff --git a/vllm/v1/core/kv_cache_coordinator.py b/vllm/v1/core/kv_cache_coordinator.py
+index 4914fa0..7300247 100644
+--- a/vllm/v1/core/kv_cache_coordinator.py
++++ b/vllm/v1/core/kv_cache_coordinator.py
+@@ -15,6 +15,7 @@ from vllm.v1.core.kv_cache_utils import (
+ )
+ from vllm.v1.core.single_type_kv_cache_manager import (
+     CrossAttentionManager,
++    HiSparseSourceManager,
+     MambaManager,
+     SingleTypeKVCacheManager,
+     get_manager_for_kv_cache_spec,
+@@ -262,6 +263,61 @@ class KVCacheCoordinator(ABC):
+                 )
+         return num_blocks_to_allocate
+ 
++    def get_inflight_prefill_blocks(
++        self,
++        request_id: str,
++        num_tokens: int,
++        new_computed_blocks: tuple[Sequence[KVCacheBlock], ...],
++        num_encoder_tokens: int,
++        total_computed_tokens: int,
++        num_local_computed_tokens: int,
++        num_tokens_main_model: int,
++        apply_admission_cap: bool = False,
++        prefill_end: int = 0,
++    ) -> tuple[int, int]:
++        """Split the per-request allocation estimate into (device, host).
++
++        Every group but the HiSparse host group reports device blocks. The
++        host group reports separately: its pool is private, so its
++        requirement cannot be added to the device total.
++        """
++        device_blocks = 0
++        host_blocks = 0
++        if self.retention_interval != 0:
++            prefill_end = 0
++        for i, manager in enumerate(self.single_type_managers):
++            if isinstance(manager, CrossAttentionManager):
++                device_blocks += manager.get_num_blocks_to_allocate(
++                    request_id,
++                    num_encoder_tokens,
++                    [],
++                    0,
++                    0,
++                    num_encoder_tokens,
++                    apply_admission_cap=apply_admission_cap,
++                )
++            elif isinstance(manager, HiSparseSourceManager):
++                host_blocks += manager.get_num_blocks_to_allocate_host(
++                    request_id,
++                    num_tokens,
++                    new_computed_blocks[i],
++                    total_computed_tokens,
++                    num_local_computed_tokens,
++                    num_tokens_main_model,
++                )
++            else:
++                device_blocks += manager.get_num_blocks_to_allocate(
++                    request_id,
++                    num_tokens,
++                    new_computed_blocks[i],
++                    total_computed_tokens,
++                    num_local_computed_tokens,
++                    num_tokens_main_model,
++                    apply_admission_cap=apply_admission_cap,
++                    prefill_end=prefill_end,
++                )
++        return device_blocks, host_blocks
++
+     def allocate_new_computed_blocks(
+         self,
+         request_id: str,
+diff --git a/vllm/v1/core/sched/scheduler.py b/vllm/v1/core/sched/scheduler.py
+index 613b2a7..858681b 100644
+--- a/vllm/v1/core/sched/scheduler.py
++++ b/vllm/v1/core/sched/scheduler.py
+@@ -1,5 +1,6 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++import heapq
+ import itertools
+ import time
+ from collections import defaultdict, deque
+@@ -55,7 +56,9 @@ from vllm.v1.core.sched.request_queue import (
+     create_request_queue,
+ )
+ from vllm.v1.core.sched.utils import check_stop, remove_all
++from vllm.v1.core.single_type_kv_cache_manager import HiSparseSourceManager
+ from vllm.v1.engine import EngineCoreEventType, EngineCoreOutput, EngineCoreOutputs
++from vllm.v1.hisparse.coordinator import HiSparseCoordinator, get_hisparse_coordinator
+ from vllm.v1.kv_cache_interface import (
+     KVCacheConfig,
+     MambaSpec,
+@@ -506,6 +509,25 @@ class Scheduler(SchedulerInterface):
+         # In-flight requests still prefilling (prefill chunks + in-progress
+         # async KV loads). Their remaining-block reservation gates async loads.
+         self._inflight_prefills: set[Request] = set()
++        # Each member's remaining-block reservation, refreshed at every site
++        # that can change it, so the admission gate reads a running total
++        # instead of re-summing every in-flight prefill per admission.
++        self._inflight_prefill_reservations: dict[Request, int] = {}
++        self._inflight_prefill_reserved_sum: int = 0
++        # HiSparse: per-member host-page requirement. Its pool is private, so
++        # the gate re-checks the largest requirement against the pool's
++        # current free count instead of summing 0-or-sentinel answers. The
++        # heap yields the largest requirement first; stale entries expire.
++        self._inflight_prefill_host_req: dict[Request, int] = {}
++        self._inflight_prefill_host_heap: list[tuple[int, str, Request]] = []
++        self._inflight_prefill_hisparse: HiSparseCoordinator | None = None
++        if any(
++            isinstance(m, HiSparseSourceManager)
++            for m in self.kv_cache_manager.coordinator.single_type_managers
++        ):
++            self._inflight_prefill_hisparse = get_hisparse_coordinator(
++                self.kv_cache_manager, import_step_tokens=num_spec_decode_tokens
++            )
+ 
+         # Requests with an async KV load, by stage (KV_FETCH_STAGES).
+         # None when not tracked (no KV connector, or no stats or load cap).
+@@ -1009,6 +1031,9 @@ class Scheduler(SchedulerInterface):
+                     # it was removed from `self.running`, so `req_index`
+                     # already points at the next one.
+                     continue
++                # A failed attempt still frees out-of-window blocks, which
++                # grows a tracked member's reservation before the gate sees it.
++                self._refresh_inflight_prefill(request)
+                 # Cannot schedule this request.
+                 break
+ 
+@@ -1020,6 +1045,9 @@ class Scheduler(SchedulerInterface):
+             num_scheduled_tokens[request_id] = num_new_tokens
+             token_budget -= num_new_tokens
+             input_budget -= num_new_tokens + draft_slots
++            # The allocation changed the held blocks; keep a tracked member's
++            # reservation current for this step's in-flight gate.
++            self._refresh_inflight_prefill(request)
+             req_index += 1
+             drafts_needed = drafts_needed or not self._drafts_unused(
+                 request, request.num_computed_tokens, num_new_tokens
+@@ -1523,6 +1551,10 @@ class Scheduler(SchedulerInterface):
+                     # manager
+                     if request.has_encoder_inputs:
+                         self.encoder_cache_manager.free(request)
++                    # A failed attempt still frees out-of-window blocks, which
++                    # grows a tracked member's reservation before the gate sees
++                    # it.
++                    self._refresh_inflight_prefill(request)
+                     break
+ 
+                 # KVTransfer: the connector uses this info to determine
+@@ -1604,7 +1636,7 @@ class Scheduler(SchedulerInterface):
+                         self.aux_output_connector.request_loading(
+                             request, num_computed_tokens
+                         )
+-                    self._inflight_prefills.add(request)
++                    self._add_inflight_prefill(request)
+                     self._set_kv_fetch_stage(request, KV_FETCH_IN_PROGRESS)
+                     skip_request(request_queue)
+                     continue
+@@ -1655,7 +1687,11 @@ class Scheduler(SchedulerInterface):
+                 prefill_admitted |= num_computed_tokens < request.num_tokens - 1
+                 # Only track requests that will still be prefilling after this chunk.
+                 if num_computed_tokens + num_new_tokens < request.num_tokens:
+-                    self._inflight_prefills.add(request)
++                    self._add_inflight_prefill(request)
++                elif request in self._inflight_prefill_reservations:
++                    # A promoted member finished prefilling in this chunk;
++                    # refresh until _update_after_schedule drops it.
++                    self._refresh_inflight_prefill(request)
+                 # Encoder-related.
+                 if encoder_inputs_to_schedule:
+                     scheduled_encoder_inputs[request_id] = encoder_inputs_to_schedule
+@@ -1886,7 +1922,7 @@ class Scheduler(SchedulerInterface):
+         self._free_request_blocks(request)
+         self.encoder_cache_manager.free(request)
+         self._pending_encoder_input_ids.pop(request.request_id, None)
+-        self._inflight_prefills.discard(request)
++        self._discard_inflight_prefill(request)
+         request.status = RequestStatus.PREEMPTED
+         request.num_computed_tokens = 0
+         if request.spec_token_ids:
+@@ -1937,7 +1973,9 @@ class Scheduler(SchedulerInterface):
+             )
+             # Drop from the in-flight-prefill set once it's no longer prefilling.
+             if not request.is_prefill_chunk:
+-                self._inflight_prefills.discard(request)
++                self._discard_inflight_prefill(request)
++            else:
++                self._refresh_inflight_prefill(request)
+ 
+         # Clear the finished and preempted request IDs.
+         # NOTE: We shouldn't just clear() here because it will also affect
+@@ -2430,6 +2468,8 @@ class Scheduler(SchedulerInterface):
+                         request.num_computed_tokens -= num_rejected
+                     if request.num_output_placeholders > 0:
+                         request.num_output_placeholders -= num_rejected
++                    if num_rejected:
++                        self._refresh_inflight_prefill(request)
+                 spec_decoding_stats = self.make_spec_decoding_stats(
+                     spec_decoding_stats,
+                     num_draft_tokens=num_draft_tokens,
+@@ -2473,6 +2513,8 @@ class Scheduler(SchedulerInterface):
+                 new_token_ids, stopped = self._update_request_with_output(
+                     request, new_token_ids, is_stale=output_is_stale
+                 )
++                # Appended (or stop-trimmed) tokens change the reservation.
++                self._refresh_inflight_prefill(request)
+                 if (
+                     not output_is_stale
+                     and status_before_stop == RequestStatus.RUNNING
+@@ -3097,6 +3139,7 @@ class Scheduler(SchedulerInterface):
+             elif update is not None:
+                 # Commence next input chunk.
+                 self._update_request_as_session(existing, update)
++                self._refresh_inflight_prefill(existing)
+             else:
+                 # Streaming-input session finished.
+                 self.finish_requests(request.request_id, RequestStatus.FINISHED_ABORTED)
+@@ -3198,7 +3241,7 @@ class Scheduler(SchedulerInterface):
+ 
+         if self.aux_output_connector is not None:
+             self.aux_output_connector.request_finished(request)
+-        self._inflight_prefills.discard(request)
++        self._discard_inflight_prefill(request)
+         self._set_kv_fetch_stage(request, None)
+         connector_delay_free_blocks, kv_xfer_params = self._connector_finished(request)
+ 
+@@ -3373,6 +3416,11 @@ class Scheduler(SchedulerInterface):
+             self.prev_step_scheduled_req_ids.clear()
+ 
+         reset_successful = self.kv_cache_manager.reset_prefix_cache()
++        if reset_successful and self._inflight_prefill_reservations:
++            # The reset changes what future prefix hits can satisfy; recompute
++            # the stored reservations so the next gate is exact.
++            for request in list(self._inflight_prefill_reservations):
++                self._refresh_inflight_prefill(request)
+         if reset_running_requests and not reset_successful:
+             raise RuntimeError(
+                 "Failed to reset KV cache even when all the running requests are "
+@@ -3564,13 +3612,19 @@ class Scheduler(SchedulerInterface):
+             )
+         return delay_free or partial_tail_delay, kv_xfer_params
+ 
+-    def _request_remaining_blocks(self, request: Request) -> int:
+-        """Blocks `request` still needs to hold its full sequence and be promoted."""
++    def _request_inflight_prefill_blocks(
++        self, request: Request
++    ) -> tuple[int, int]:
++        """(Device, host) blocks `request` still needs to finish prefilling.
++
++        Pure per request: the host part is what the HiSparse source tier
++        would need, re-checked against that pool's free count at the gate.
++        """
+         full_num_tokens = min(request.num_tokens, self.max_model_len)
+         num_tokens = full_num_tokens
+         if self.num_spec_tokens:
+             num_tokens += 1 + self.num_spec_tokens + self.num_lookahead_tokens
+-        return self.kv_cache_manager.coordinator.get_num_blocks_to_allocate(
++        return self.kv_cache_manager.coordinator.get_inflight_prefill_blocks(
+             request_id=request.request_id,
+             num_tokens=num_tokens,
+             new_computed_blocks=self.kv_cache_manager.empty_kv_cache_blocks.blocks,
+@@ -3582,6 +3636,73 @@ class Scheduler(SchedulerInterface):
+             prefill_end=max(request.num_prompt_tokens, request.num_tokens - 1),
+         )
+ 
++    def _request_remaining_blocks(self, request: Request) -> int:
++        """Blocks `request` still needs to hold its full sequence and be promoted."""
++        device_blocks, host_blocks = self._request_inflight_prefill_blocks(request)
++        hisparse = self._inflight_prefill_hisparse
++        if hisparse is not None and host_blocks:
++            host_pool = hisparse.get_host_block_pool()
++            assert host_pool is not None
++            if host_blocks > host_pool.get_num_free_blocks():
++                return self.kv_cache_manager.block_pool.num_gpu_blocks + 1
++        return device_blocks
++
++    def _add_inflight_prefill(self, request: Request) -> None:
++        """Track a request that keeps prefilling after this step."""
++        device_blocks, host_blocks = self._request_inflight_prefill_blocks(request)
++        prev = self._inflight_prefill_reservations.get(request)
++        if prev is not None:
++            self._inflight_prefill_reserved_sum += device_blocks - prev
++        else:
++            self._inflight_prefill_reserved_sum += device_blocks
++            self._inflight_prefills.add(request)
++        self._inflight_prefill_reservations[request] = device_blocks
++        if host_blocks != self._inflight_prefill_host_req.get(request):
++            if host_blocks:
++                self._inflight_prefill_host_req[request] = host_blocks
++                heapq.heappush(
++                    self._inflight_prefill_host_heap,
++                    (-host_blocks, request.request_id, request),
++                )
++            else:
++                self._inflight_prefill_host_req.pop(request, None)
++
++    def _refresh_inflight_prefill(self, request: Request) -> None:
++        """Recompute a tracked member's reservation after its state changed."""
++        prev = self._inflight_prefill_reservations.get(request)
++        if prev is None:
++            return
++        device_blocks, host_blocks = self._request_inflight_prefill_blocks(request)
++        self._inflight_prefill_reserved_sum += device_blocks - prev
++        self._inflight_prefill_reservations[request] = device_blocks
++        if host_blocks != self._inflight_prefill_host_req.get(request):
++            if host_blocks:
++                self._inflight_prefill_host_req[request] = host_blocks
++                heapq.heappush(
++                    self._inflight_prefill_host_heap,
++                    (-host_blocks, request.request_id, request),
++                )
++            else:
++                self._inflight_prefill_host_req.pop(request, None)
++
++    def _discard_inflight_prefill(self, request: Request) -> None:
++        """Drop a member that no longer prefills; stale heap entries expire."""
++        prev = self._inflight_prefill_reservations.pop(request, None)
++        if prev is None:
++            return
++        self._inflight_prefill_reserved_sum -= prev
++        self._inflight_prefills.discard(request)
++        self._inflight_prefill_host_req.pop(request, None)
++
++    def _refresh_dirty_inflight_prefills(self) -> None:
++        """Recompute members whose HiSparse residency changed since last gate."""
++        hisparse = self._inflight_prefill_hisparse
++        assert hisparse is not None
++        for request_id in hisparse.take_dirty_requests():
++            request = self.requests.get(request_id)
++            if request is not None:
++                self._refresh_inflight_prefill(request)
++
+     def _set_kv_fetch_stage(self, request: Request, stage: str | None) -> None:
+         kv_fetch_stages = self._kv_fetch_stages
+         if kv_fetch_stages is not None:
+@@ -3594,9 +3715,31 @@ class Scheduler(SchedulerInterface):
+ 
+     def _inflight_prefill_reserved_blocks(self) -> int:
+         """Num blocks in-flight prefills still need to finish (their reservation)."""
+-        return sum(
+-            self._request_remaining_blocks(req) for req in self._inflight_prefills
+-        )
++        hisparse = self._inflight_prefill_hisparse
++        if hisparse is None:
++            return self._inflight_prefill_reserved_sum
++        self._refresh_dirty_inflight_prefills()
++        host_pool = hisparse.get_host_block_pool()
++        assert host_pool is not None
++        host_free = host_pool.get_num_free_blocks()
++        heap = self._inflight_prefill_host_heap
++        while heap:
++            neg_host_req, _, request = heap[0]
++            host_req = self._inflight_prefill_host_req.get(request)
++            if (
++                host_req is None
++                or -neg_host_req != host_req
++                or request not in self._inflight_prefill_reservations
++            ):
++                heapq.heappop(heap)
++                continue
++            # The source manager's 0-or-sentinel answer is not additive: one
++            # member over the host pool's free count fails every admission,
++            # exactly as the sum of its sentinel would.
++            if host_req > host_free:
++                return self.kv_cache_manager.block_pool.num_gpu_blocks + 1
++            return self._inflight_prefill_reserved_sum
++        return self._inflight_prefill_reserved_sum
+ 
+     def _load_restores_replay_window(self, request: Request) -> bool:
+         """Whether the KV connector's load for ``request`` restores every DSV41
+@@ -3678,6 +3821,7 @@ class Scheduler(SchedulerInterface):
+         elif request.num_computed_tokens == request.num_tokens:
+             request.num_computed_tokens = request.num_tokens - 1
+         self.finished_recving_kv_req_ids.remove(request.request_id)
++        self._refresh_inflight_prefill(request)
+ 
+     def _handle_blocked_waiting_request(self, request: Request) -> bool:
+         """Returns True if scheduling of this request should proceed, False if
+@@ -3845,6 +3989,7 @@ class Scheduler(SchedulerInterface):
+                     )
+                     request.num_computed_tokens = req_num_computed_tokens
+ 
++                self._refresh_inflight_prefill(request)
+                 affected_req_ids.add(request.request_id)
+ 
+         return affected_req_ids, total_affected_tokens, blocks_to_evict
+@@ -3862,6 +4007,7 @@ class Scheduler(SchedulerInterface):
+                 if self.recompute_kv_load_failures:
+                     request.num_computed_tokens = 0
+                     self.failed_recving_kv_req_ids.add(req_id)
++                    self._refresh_inflight_prefill(request)
+         return set() if self.recompute_kv_load_failures else affected_req_ids
+ 
+     def _handle_invalid_blocks(
+diff --git a/vllm/v1/core/single_type_kv_cache_manager.py b/vllm/v1/core/single_type_kv_cache_manager.py
+index de7736a..fdc8214 100644
+--- a/vllm/v1/core/single_type_kv_cache_manager.py
++++ b/vllm/v1/core/single_type_kv_cache_manager.py
+@@ -2304,6 +2304,29 @@ class HiSparseSourceManager(FullAttentionManager):
+             return self.coordinator.gpu_pool.num_gpu_blocks + 1
+         return 0
+ 
++    def get_num_blocks_to_allocate_host(
++        self,
++        request_id: str,
++        num_tokens: int,
++        new_computed_blocks: Sequence[KVCacheBlock],
++        total_computed_tokens: int,
++        num_local_computed_tokens: int,
++        num_tokens_main_model: int,
++    ) -> int:
++        """Host pages this request's sequence still needs, no free check.
++
++        The free check is the caller's: the host pool is private, so a
++        per-request requirement cannot be summed against its free count.
++        """
++        return super().get_num_blocks_to_allocate(
++            request_id,
++            num_tokens,
++            new_computed_blocks,
++            total_computed_tokens,
++            num_local_computed_tokens,
++            num_tokens_main_model,
++        )
++
+     def allocate_external_computed_blocks(
+         self,
+         request_id: str,
+diff --git a/vllm/v1/hisparse/coordinator.py b/vllm/v1/hisparse/coordinator.py
+index 97a5960..eb0a35b 100644
+--- a/vllm/v1/hisparse/coordinator.py
++++ b/vllm/v1/hisparse/coordinator.py
+@@ -195,6 +195,10 @@ class HiSparseCoordinator:
+         self._copy_by_block: dict[int, BlockHashWithGroupId] = {}
+         # Unpinned GPU block id -> (request, page) pairs still reading it.
+         self._owners: dict[int, set[tuple[str, int]]] = {}
++        # Requests whose resident or hot allocation changed since the
++        # scheduler last took the set; their per-request reservation needs
++        # a recompute before the next async-load admission gate.
++        self._dirty_requests: set[str] = set()
+ 
+     def _get_request_state(self, request_id: str) -> _HiSparseRequestState:
+         state = self.request_states.get(request_id)
+@@ -255,6 +259,13 @@ class HiSparseCoordinator:
+         manager = self.host_manager
+         return manager.block_pool if manager is not None else None
+ 
++    def take_dirty_requests(self) -> set[str]:
++        """Request ids needing a reservation recompute, clearing the set."""
++        dirty = self._dirty_requests
++        if dirty:
++            self._dirty_requests = set()
++        return dirty
++
+     # ------------------------------------------------------------------
+     # GPU copies of published host pages
+     # ------------------------------------------------------------------
+@@ -402,6 +413,7 @@ class HiSparseCoordinator:
+         state = self.request_states.get(request_id)
+         if state is None:
+             return
++        self._dirty_requests.add(request_id)
+         for manager in self.resident_managers:
+             block = manager.drop_resident_page(request_id, page_idx)
+             if block is None:
+@@ -441,6 +453,7 @@ class HiSparseCoordinator:
+                 return
+             for manager in self.hot_managers:
+                 manager.require_hot(request_id)
++            self._dirty_requests.add(request_id)
+             return
+         self._unpin_clean_pages(request_id, state)
+ 

@@ -1,0 +1,114 @@
+diff --git a/python/sglang/srt/managers/schedule_policy.py b/python/sglang/srt/managers/schedule_policy.py
+index 5e6e544..e97d0f0 100644
+--- a/python/sglang/srt/managers/schedule_policy.py
++++ b/python/sglang/srt/managers/schedule_policy.py
+@@ -72,6 +72,7 @@ from sglang.srt.managers.schedule_batch import (
+ from sglang.srt.managers.uniboost_gamma_ada import GammaAdaController
+ from sglang.srt.mem_cache.allocation import retire_window
+ from sglang.srt.mem_cache.allocator.page_interleave import page_interleave_shard_size
++from sglang.srt.mem_cache.kv.alloc.demand import retained_window_tokens
+ from sglang.srt.mem_cache.base_prefix_cache import (
+     BasePrefixCache,
+     InitLoadBackParams,
+@@ -1199,6 +1200,14 @@ class PrefillAdder:
+                     for r in running_batch.reqs
+                 ]
+             )
++            # The window pools set aside none of the running requests' room;
++            # reserve the rows each of them will still hold before it
++            # finishes, so a candidate is priced against them.
++            if getattr(self.memory_budget, "windows", ()):
++                for name, reserved in self._running_request_window_offsets(
++                    running_batch
++                ).items():
++                    self.memory_budget.window_offsets[name] += reserved
+ 
+         self.is_hybrid_swa = self.token_to_kv_pool_allocator.has_window_pool
+         self.is_hybrid_ssm_cache = self.tree_cache.supports_mamba()
+@@ -1284,6 +1293,86 @@ class PrefillAdder:
+             * ratio,
+         )
+ 
++    def _running_request_window_offsets(self, running_batch) -> Dict[str, int]:
++        """The rows each running request will still need in every window
++        sub-pool before it finishes, beyond what it holds now.
++
++        The main pool already prices a running request's remaining decode
++        (`_get_running_request_total_token_offset`); the window pools price
++        none of it, while the request adds a row every decode step and only
++        retires its own once the window interval has slid out
++        (`ScheduleBatch.maybe_evict_swa`). Each window's reservation is that
++        request's peak live rows in it over the remaining steps, simulated
++        under the budget's own retirement rule, minus the rows it occupies
++        now: the simulation retires no row the scheduler keeps (it prices
++        `seqlen` a token behind the frontier, as overlap does) and never
++        allocates past the decode-ahead, so it never under-reserves and stays
++        within a few pages of the peak.
++        """
++        budget = self.memory_budget
++        page = self.page_size
++        retirement = budget.retirement
++        # `retire_window_rows` keeps a whole-page tail and applies the
++        # checkpoint floor only for a prefix-sharing cache.
++        shares = self.tree_cache.supports_prefix_sharing()
++        offsets = {name: 0 for name, _ in budget.windows}
++        for req in running_batch.reqs:
++            kv = req.kv
++            if not kv.holds_kv:
++                continue
++            # The decode the main pool already prices; nothing to reserve for
++            # a request with no rows left to add.
++            m_rest = self._get_running_request_total_token_offset(req)
++            steps = int(math.ceil(m_rest)) if m_rest > 0 else 0
++            if steps <= 0:
++                continue
++            # `seqlen` at each alloc, one token behind the frontier; the
++            # [0, dead_lo) rows are the tree's, never retired by the request;
++            # the cursor is per window.
++            s0 = len(req.origin_input_ids) + len(req.output_ids)
++            d = req.decode_batch_idx
++            dead_lo = kv.window_dead_lo(page)
++            alloc = kv.kv_allocated_len
++            ahead = retirement.decode_retire_lag
++            interval = retirement.eviction_interval
++            checkpoint_interval = budget.checkpoint_interval
++            for name, window in budget.windows:
++                cursor = kv.get_evicted_seqlen(name)
++                retained = retained_window_tokens(
++                    window, page, supports_prefix_sharing=shares
++                )
++                held_at_admission = ceil_align(alloc, page) - max(0, cursor - dead_lo)
++                peak = held_at_admission
++                for k in range(1, steps + 1):
++                    committed = s0 + k - 2  # rows committed before this alloc
++                    if d + k - 1 >= 1:
++                        # The window's own gate: the interval slid out of it.
++                        pre_len = committed - 1
++                        if pre_len - window >= cursor + interval:
++                            cursor = max(cursor, dead_lo)
++                            threshold = pre_len - retained
++                            if shares and checkpoint_interval > 0:
++                                # Keep the window behind the latest checkpoint,
++                                # as `swa_retain_floor` does.
++                                floor = (
++                                    (committed // checkpoint_interval)
++                                    * checkpoint_interval
++                                    - window
++                                )
++                                threshold = min(threshold, floor)
++                            new = (max(cursor, threshold) // page) * page
++                            if new > cursor:
++                                cursor = new
++                    alloc = max(alloc, ceil_align(committed + ahead, page))
++                    held = ceil_align(alloc, page) - max(0, cursor - dead_lo)
++                    if held > peak:
++                        peak = held
++                # Past its first decode the request keeps what it holds now;
++                # at `d == 0` nothing has retired for it yet, so its current
++                # rows stay reserved as well.
++                offsets[name] += max(0, peak - (held_at_admission if d >= 1 else 0))
++        return offsets
++
+     @property
+     def rem_total_tokens(self):
+         return self.memory_budget.remaining_total

@@ -1,0 +1,254 @@
+diff --git a/python/sglang/srt/managers/io_struct.py b/python/sglang/srt/managers/io_struct.py
+index a8469b6..93d540f 100644
+--- a/python/sglang/srt/managers/io_struct.py
++++ b/python/sglang/srt/managers/io_struct.py
+@@ -2642,6 +2642,10 @@ class PdRoleSwitchReqOutput(BaseReq, kw_only=True):
+ class AbortReq(BaseReq, kw_only=True):
+     # Whether to abort all requests
+     abort_all: bool = False
++    # Set by a worker that does not hold this rid: the request is still in
++    # flight (or not arrived yet), so the MultiTokenizerRouter remembers the
++    # abort and re-sends a plain AbortReq right after the request is forwarded.
++    early: bool = False
+     # The finished reason data (from BaseFinishReason.to_json())
+     finished_reason: Optional[FinishReasonDict] = None
+     abort_message: Optional[str] = None
+diff --git a/python/sglang/srt/managers/multi_tokenizer_mixin.py b/python/sglang/srt/managers/multi_tokenizer_mixin.py
+index f1e743d..2e2b310 100644
+--- a/python/sglang/srt/managers/multi_tokenizer_mixin.py
++++ b/python/sglang/srt/managers/multi_tokenizer_mixin.py
+@@ -27,6 +27,7 @@ import pickle
+ import signal
+ import sys
+ import threading
++import time
+ import traceback
+ import zlib
+ from functools import lru_cache
+@@ -42,6 +43,7 @@ import zmq.asyncio
+ from sglang.srt.environ import envs
+ from sglang.srt.managers.disagg_service import start_disagg_service
+ from sglang.srt.managers.io_struct import (
++    AbortReq,
+     BaseBatchReq,
+     BaseReq,
+     BatchEmbeddingOutput,
+@@ -59,6 +61,7 @@ from sglang.srt.managers.io_struct import (
+     row_output_ids,
+     sock_recv,
+     sock_send,
++    tokenized_requests,
+     unwrap_from_pickle,
+     wrap_as_pickle,
+ )
+@@ -85,6 +88,12 @@ if TYPE_CHECKING:
+ 
+ logger = logging.getLogger(__name__)
+ 
++# How long an early abort (one that reached the router before its request)
++# is remembered for the request to pass by. The request is in flight within
++# seconds; anything older is stale and dropped, so the memory stays bounded
++# by the abort rate and a reused rid is never aborted.
++_EARLY_ABORT_TTL_S = 60.0
++
+ _cached_output_fields = lru_cache(maxsize=None)(msgspec.structs.fields)
+ 
+ 
+@@ -464,6 +473,11 @@ class MultiTokenizerRouter:
+         self.all_worker_ipcs: set[str] = set()
+         # Shared socket mapping (both coroutines run on self._loop, so safe)
+         self.socket_mapping = SocketMapping()
++        # Early aborts: AbortReqs that reached the router before the request
++        # their rid names, flagged by the sending worker (which does not hold
++        # the rid). rid -> time.monotonic() when remembered. Re-sent right
++        # after the request is forwarded so the scheduler can abort it.
++        self._early_aborts: Dict[str, float] = {}
+ 
+     def set_startup_time(self, startup_time: Dict[str, Any]) -> None:
+         self.startup_time = startup_time
+@@ -477,6 +491,58 @@ class MultiTokenizerRouter:
+         except zmq.Again:
+             logger.warning(f"No scheduler is connected; dropped {type(obj).__name__}.")
+ 
++    def _remember_early_abort(self, rid: str) -> None:
++        """Remember an abort that arrived before its request.
++
++        The sending worker did not hold the rid, so it cannot finish the
++        request as aborted locally; it flags the abort and this router
++        re-sends it right after the request is forwarded. Several aborts for
++        one rid collapse to one entry, and entries expire so a rid reused for
++        a new request later is never aborted.
++        """
++        now = time.monotonic()
++        self._early_aborts[rid] = now
++        expired = [
++            r for r, t in self._early_aborts.items() if now - t > _EARLY_ABORT_TTL_S
++        ]
++        for r in expired:
++            del self._early_aborts[r]
++
++    async def _resend_early_aborts(self, recv_obj: Any) -> None:
++        """Re-send the remembered early aborts of a forwarded request.
++
++        Called right after the request is enqueued on the scheduler channel,
++        so each abort goes on the same channel directly behind its request,
++        nothing in between: the scheduler then sees a rid it holds. The
++        original early abort was already forwarded when it arrived.
++        """
++        now = time.monotonic()
++        for req in tokenized_requests(recv_obj):
++            remembered_at = self._early_aborts.get(req.rid)
++            if remembered_at is None or now - remembered_at > _EARLY_ABORT_TTL_S:
++                # Stale (or never remembered): the request this rid names now
++                # is a new one and must not be aborted.
++                self._early_aborts.pop(req.rid, None)
++                continue
++            del self._early_aborts[req.rid]
++            await await_zmq_send(
++                sock_send(self.send_to_scheduler, AbortReq(rid=req.rid)),
++                lambda: None,
++            )
++
++    def _forget_early_aborts(self, recv_obj: Any) -> None:
++        """Drop the remembered early aborts of any rid that now produces
++        output: the request ran, and the abort already reached the scheduler
++        when it arrived, so there is nothing left to re-send."""
++        if isinstance(recv_obj, BaseBatchReq):
++            rids = recv_obj.rids
++        elif isinstance(recv_obj, BaseReq):
++            rids = [recv_obj.rid]
++        else:
++            return
++        for rid in rids or []:
++            self._early_aborts.pop(rid, None)
++
+     def _run_loop(self):
+         self._loop.run_forever()
+ 
+@@ -525,6 +591,12 @@ class MultiTokenizerRouter:
+                     await async_sock_send(self.send_to_scheduler, recv_obj)
+                 continue
+ 
++            if isinstance(recv_obj, AbortReq) and recv_obj.early and recv_obj.rid:
++                # The worker did not hold this rid, so it could not finish the
++                # request as aborted itself; remember it and forward the abort
++                # immediately as usual (the scheduler may drop it as unknown).
++                self._remember_early_abort(recv_obj.rid)
++
+             forwarded = False
+ 
+             def mark_forwarded():
+@@ -540,6 +612,11 @@ class MultiTokenizerRouter:
+                     if not forwarded:
+                         discard_shm_features(recv_obj)
+ 
++            # The forwarded message may carry rids with remembered early
++            # aborts; re-send those right behind the request on the same
++            # channel so the scheduler can abort them.
++            await self._resend_early_aborts(recv_obj)
++
+     async def handle_loop(self):
+         """Backward path: detokenizer → route results to correct worker."""
+         while True:
+@@ -554,6 +631,10 @@ class MultiTokenizerRouter:
+         else:
+             raise ValueError(f"Unknown recv_obj type: {type(recv_obj)}")
+ 
++        # Any rid that now produces output ran to (at least some) completion,
++        # so a remembered early abort for it is moot.
++        self._forget_early_aborts(recv_obj)
++
+         for i, ipc_name in enumerate(ipc_names):
+             new_recv_obj = _handle_output_by_index(recv_obj, i)
+             self.socket_mapping.send_output(ipc_name, new_recv_obj)
+diff --git a/python/sglang/srt/managers/tokenizer_manager.py b/python/sglang/srt/managers/tokenizer_manager.py
+index 111844c..28c5861 100644
+--- a/python/sglang/srt/managers/tokenizer_manager.py
++++ b/python/sglang/srt/managers/tokenizer_manager.py
+@@ -267,6 +267,12 @@ asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
+ 
+ _REQUEST_STATE_WAIT_TIMEOUT = envs.SGLANG_REQUEST_STATE_WAIT_TIMEOUT.get()
+ 
++# How long an early abort (one that reached this worker before its request
++# was accepted) is remembered. The request is in flight within seconds;
++# anything older is stale and dropped, so the memory stays bounded by the
++# abort rate and a reused rid is never aborted.
++_EARLY_ABORT_TTL_S = 60.0
++
+ logger = logging.getLogger(__name__)
+ 
+ # Poll interval while a staged grow waits out the previous stage's warmup window.
+@@ -943,6 +949,10 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+     def init_running_status(self):
+         # Request states
+         self.rid_to_state: Dict[str, ReqState] = {}
++        # Early aborts (single-worker mode): rids an abort named before the
++        # request was accepted, so the request finishes as aborted without
++        # dispatch. rid -> time.monotonic() when remembered.
++        self._pending_early_aborts: Dict[str, float] = {}
+         self.encoder_dispatch_ready: Dict[str, threading.Event] = {}
+         self.event_loop = None
+         self.asyncio_tasks = set()
+@@ -1209,6 +1219,12 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+             rid: self.rid_to_state[rid]
+             for rid in ([obj.rid] if obj.is_single else obj.rid)
+         }
++        for rid, state in request_states.items():
++            # The abort beat the request to this worker; finish it as aborted
++            # below (the abort chain drops it before dispatch) without ever
++            # telling the scheduler, which never sees the request.
++            if self._consume_early_abort(rid):
++                state.abort_sent = True
+         for state in request_states.values():
+             state.waiting_at_pause_gate = True
+         try:
+@@ -3269,6 +3285,30 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+                 return_exceptions=True,
+             )
+ 
++    def _remember_early_abort(self, rid: str) -> None:
++        """Remember an abort that arrived before its request (single worker).
++
++        The request has not been accepted yet, so there is nothing to mark
++        and nothing to forward. generate_request consumes the entry when it
++        accepts the rid and finishes the request as aborted without dispatch.
++        Several aborts for one rid collapse to one entry, and entries expire
++        so a rid reused for a new request later is never aborted.
++        """
++        now = time.monotonic()
++        self._pending_early_aborts[rid] = now
++        expired = [
++            r for r, t in self._pending_early_aborts.items() if now - t > _EARLY_ABORT_TTL_S
++        ]
++        for r in expired:
++            del self._pending_early_aborts[r]
++
++    def _consume_early_abort(self, rid: str) -> bool:
++        """Pop and return True if a non-expired early abort is pending for rid."""
++        remembered_at = self._pending_early_aborts.pop(rid, None)
++        if remembered_at is None:
++            return False
++        return time.monotonic() - remembered_at <= _EARLY_ABORT_TTL_S
++
+     def abort_request(self, rid: str = "", abort_all: bool = False):
+         # Empty rid would startswith-match every request on the scheduler.
+         if not abort_all and not rid:
+@@ -3281,8 +3321,17 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+                     return
+                 state.abort_sent = True
+             elif get_serving().tokenizer_worker_num == 1:
++                # The scheduler never sees this request, so there is nothing
++                # to forward; remember the abort so generate_request finishes
++                # the request as aborted once it accepts the rid.
++                self._remember_early_abort(rid)
+                 return
+-        req = AbortReq(rid=rid, abort_all=abort_all)
++        # In multi-worker mode an unheld rid belongs to another worker (or a
++        # request still in flight), which flags the abort so the router
++        # re-sends it right after the request is forwarded.
++        req = AbortReq(
++            rid=rid, abort_all=abort_all, early=not abort_all and state is None
++        )
+         try:
+             self._dispatch_to_scheduler(req)
+         except BaseException:

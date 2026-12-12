@@ -1,0 +1,151 @@
+diff --git a/vllm/entrypoints/pooling/scoring/serving.py b/vllm/entrypoints/pooling/scoring/serving.py
+index da1feb6..206f6fb 100644
+--- a/vllm/entrypoints/pooling/scoring/serving.py
++++ b/vllm/entrypoints/pooling/scoring/serving.py
+@@ -1,6 +1,8 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+ 
++import asyncio
++
+ from fastapi.responses import JSONResponse, Response
+ 
+ from vllm import PoolingParams
+@@ -32,6 +34,11 @@ from .types import ScoreInput
+ 
+ logger = init_logger(__name__)
+ 
++# How long a failed late-interaction request's handler waits for cleanup
++# (stopping result streams, aborting requests, releasing cached queries)
++# before giving up. Read at use time so it can be adjusted at runtime.
++_LATE_INTERACTION_CLEANUP_TIMEOUT_SECONDS = 10.0
++
+ 
+ class ServingScores(PoolingServing):
+     request_id_prefix = "score"
+@@ -200,30 +207,97 @@ class ServingScores(PoolingServing):
+             await self._flash_late_interaction_encode_queries(ctx)
+             # stage 2: encode docs and return scalar scores from workers.
+             await self._flash_late_interaction_encode_docs(ctx)
+-        except BaseException:
+-            try:
+-                await self._cleanup_flash_late_interaction(ctx)
+-            except Exception:
+-                logger.exception("Failed to clean up late-interaction query cache.")
+-            raise
++        except BaseException as original_error:
++            # Clean up in a shielded task: cancellations (client disconnect,
++            # shutdown) must not interrupt aborting requests or releasing
++            # cached queries. Wait for it, bounded by the cleanup timeout.
++            cancelled = await self._await_late_interaction_cleanup(ctx)
++            if cancelled:
++                raise asyncio.CancelledError() from original_error
++            raise original_error
+ 
+         return await self._postprocessing_async(self.io_processor, ctx)
+ 
++    async def _await_late_interaction_cleanup(self, ctx: ScoringServeContext) -> bool:
++        """Run late-interaction cleanup shielded from this handler.
++
++        Cancellations arriving while waiting are absorbed and never shorten
++        or restart the wait, which is bounded by
++        `_LATE_INTERACTION_CLEANUP_TIMEOUT_SECONDS`. The cleanup task is not
++        cancelled on timeout, so a slow abort is still followed by a
++        release attempt shortly after the handler returns.
++
++        Returns:
++            True if a cancellation was delivered while waiting.
++
++        """
++        cleanup_task = asyncio.create_task(self._cleanup_flash_late_interaction(ctx))
++        loop = asyncio.get_running_loop()
++        deadline = loop.time() + _LATE_INTERACTION_CLEANUP_TIMEOUT_SECONDS
++        cancelled = False
++        while not cleanup_task.done():
++            remaining = deadline - loop.time()
++            if remaining <= 0:
++                break
++            try:
++                await asyncio.wait_for(asyncio.shield(cleanup_task), timeout=remaining)
++            except TimeoutError:
++                break
++            except asyncio.CancelledError:
++                cancelled = True
++            except Exception:
++                # The cleanup task is designed never to fail; if it does,
++                # the request's own outcome is what the caller sees.
++                break
++        handler_task = asyncio.current_task()
++        if handler_task is not None and handler_task.cancelling() > 0:
++            # A cancellation is still outstanding for this handler; it must
++            # not be swallowed by returning the original outcome.
++            cancelled = True
++        return cancelled
++
++    async def _stop_late_interaction_streams(self, ctx: ScoringServeContext) -> None:
++        """Stop the in-flight stage's result streams, if any.
++
++        Closing the merged generator cancels its per-request consumption
++        tasks; yield once so those tasks finish unwinding before the
++        requests are aborted.
++        """
++        generator = ctx.result_generator
++        if generator is None:
++            return
++        try:
++            await generator.aclose()
++        except Exception:
++            logger.exception("Failed to stop late-interaction result streams.")
++        await asyncio.sleep(0)
++
+     async def _cleanup_flash_late_interaction(self, ctx: ScoringServeContext) -> None:
++        # Stop in-flight result streams before aborting the engine requests
++        # they represent.
++        await self._stop_late_interaction_streams(ctx)
++
+         query_keys = ctx.late_interaction_query_keys
+         if not query_keys:
+             return
+ 
+         doc_keys = ctx.late_interaction_doc_keys or []
+ 
++        # Cleanup must not raise: the caller sees the request's own failure.
+         try:
+-            # Stop documents before removing the query tensors they reference.
++            # Abort the requests before removing the query tensors the
++            # documents reference.
+             await self.engine_client.abort([*query_keys, *doc_keys])
+-        finally:
++        except Exception:
++            logger.exception("Failed to abort late-interaction requests.")
++
++        try:
+             await self.engine_client.collective_rpc(
+                 "release_late_interaction_query_cache",
+                 args=(query_keys,),
+             )
++        except Exception:
++            logger.exception("Failed to release late-interaction query cache.")
+ 
+     async def _flash_late_interaction_encode_queries(self, ctx: ScoringServeContext):
+         assert ctx.n_queries is not None
+@@ -267,6 +341,9 @@ class ServingScores(PoolingServing):
+         )
+ 
+         await self._prepare_generators(query_ctx)
++        # Keep the stage's merged generator reachable so cleanup can stop
++        # its in-flight streams if this stage fails.
++        ctx.result_generator = query_ctx.result_generator
+         await self._collect_batch(query_ctx)
+         ctx.query_final_res_batch = query_ctx.final_res_batch
+ 
+@@ -310,6 +387,9 @@ class ServingScores(PoolingServing):
+         )
+ 
+         await self._prepare_generators(doc_ctx)
++        # Keep the stage's merged generator reachable so cleanup can stop
++        # its in-flight streams if this stage fails.
++        ctx.result_generator = doc_ctx.result_generator
+         await self._collect_batch(doc_ctx)
+ 
+         ctx.final_res_batch = doc_ctx.final_res_batch

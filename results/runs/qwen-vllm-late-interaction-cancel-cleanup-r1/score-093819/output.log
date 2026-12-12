@@ -1,0 +1,40 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+...............F...                                                      [100%]
+=================================== FAILURES ===================================
+_______ test_stalled_cleanup_does_not_block_the_handler_for_ever[abort] ________
+
+stalled_call = 'abort'
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x145b45b388c0>
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stalled_call", ["abort", "release"])
+    async def test_stalled_cleanup_does_not_block_the_handler_for_ever(
+        stalled_call, monkeypatch
+    ):
+        """The engine never answers the cleanup call: the wait has a time limit."""
+        monkeypatch.setattr(scoring_serving, TIMEOUT_NAME, 0.3, raising=False)
+        engine = FakeEngine({("doc", 0): _fail})
+        engine.gate(stalled_call)  # never opened before the handler returns
+        serving, _ = _make(engine, 1, 2)
+        handler = asyncio.create_task(serving.flash_late_interaction())
+        try:
+            assert await _finish(handler, engine), (
+                "handler still waiting for cleanup long after the time limit"
+            )
+            # The caller sees the request's own error, not the cleanup timeout.
+            with pytest.raises(GenerationError, match="scoring failed"):
+                handler.result()
+            if stalled_call == "abort":
+>               assert await _until(lambda: bool(engine.release_calls)), (
+                    "release was not attempted after abort ran out of time"
+                )
+E               AssertionError: release was not attempted after abort ran out of time
+E               assert False
+
+test_late_interaction_cleanup.py:455: AssertionError
+=========================== short test summary info ============================
+FAILED test_late_interaction_cleanup.py::test_stalled_cleanup_does_not_block_the_handler_for_ever[abort]
+1 failed, 18 passed in 36.57s

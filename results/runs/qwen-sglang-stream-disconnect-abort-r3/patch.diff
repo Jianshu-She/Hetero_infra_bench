@@ -1,0 +1,891 @@
+diff --git a/python/sglang/srt/entrypoints/openai/serving_chat.py b/python/sglang/srt/entrypoints/openai/serving_chat.py
+index d94e259..783dda5 100644
+--- a/python/sglang/srt/entrypoints/openai/serving_chat.py
++++ b/python/sglang/srt/entrypoints/openai/serving_chat.py
+@@ -418,6 +418,30 @@ def _build_video_config(request: ChatCompletionRequest) -> dict[str, Any] | None
+     return config or None
+ 
+ 
++class AbortingStreamingResponse(StreamingResponse):
++    """StreamingResponse that aborts the engine request when a client leaves.
++
++    A failed write (OSError) means the client connection is gone, but the ASGI
++    stack alone only tears the response down; the engine would otherwise keep
++    generating to the token limit. The callback aborts the request at the
++    engine synchronously, before the failure propagates out of the response.
++    """
++
++    def __init__(self, content, *, abort_on_client_gone: Callable[[], None], **kwargs):
++        super().__init__(content, **kwargs)
++        self._abort_on_client_gone = abort_on_client_gone
++
++    async def stream_response(self, send):
++        async def guarded_send(message):
++            try:
++                await send(message)
++            except OSError:
++                self._abort_on_client_gone()
++                raise
++
++        await super().stream_response(guarded_send)
++
++
+ class OpenAIServingChat(OpenAIServingBase):
+     """Handler for /v1/chat/completions requests"""
+ 
+@@ -2513,10 +2537,31 @@ class OpenAIServingChat(OpenAIServingBase):
+             async for chunk in generator:
+                 yield chunk
+ 
+-        return StreamingResponse(
++        # Capture the request states while the map is guaranteed to hold this
++        # request's: the rid alone stops identifying it once the request
++        # finishes (state removed) or its rid is reused by a new request.
++        tokenizer_manager = self.tokenizer_manager
++        if getattr(adapted_request, "is_single", True):
++            rids = [adapted_request.rid]
++        else:
++            rids = adapted_request.rid
++        states = [(rid, tokenizer_manager.rid_to_state.get(rid)) for rid in rids]
++
++        def abort_on_client_gone():
++            # Called when a response write fails: the client is gone. Abort
++            # the engine request, but only if the same request still owns its
++            # rid (a finished or reused rid belongs to another request).
++            for rid, state in states:
++                if state is not None and (
++                    tokenizer_manager.rid_to_state.get(rid) is state
++                ):
++                    tokenizer_manager.abort_request(rid)
++
++        return AbortingStreamingResponse(
+             prepend_first_chunk(),
+             media_type="text/event-stream",
+-            background=self.tokenizer_manager.create_abort_task(adapted_request),
++            background=tokenizer_manager.create_abort_task(adapted_request),
++            abort_on_client_gone=abort_on_client_gone,
+         )
+ 
+     async def _generate_chat_stream(
+diff --git a/python/sglang/srt/managers/tokenizer_manager.py b/python/sglang/srt/managers/tokenizer_manager.py
+index ac489e3..f7814ea 100644
+--- a/python/sglang/srt/managers/tokenizer_manager.py
++++ b/python/sglang/srt/managers/tokenizer_manager.py
+@@ -1021,7 +1021,9 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+                         obj, request, request_states
+                     ):
+                         yield response
+-        except BaseException:
++        except BaseException as exc:
++            if not isinstance(exc, GeneratorExit):
++                await self._abort_disconnected_stream(obj, request, request_states)
+             # _init_req_state created a rid_to_state entry per (sub-)request up
+             # front. The normal remover is the scheduler-response path
+             # (_handle_batch_output), so a failure *before* a request reaches the
+@@ -1032,6 +1034,36 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+             self._release_req_states_on_failure(request_states)
+             raise
+ 
++    async def _abort_disconnected_stream(
++        self,
++        obj: Union[GenerateReqInput, EmbeddingReqInput],
++        request: Optional[fastapi.Request],
++        request_states: Dict[str, ReqState],
++    ):
++        # The stream's generator failed: the client may have left. On ASGI
++        # below 2.4 Starlette cancels the stream task the moment its
++        # disconnect listener observes the client going away, so the
++        # per-output disconnect check in _stream_one_response may never run.
++        # Abort the engine request here for streaming http requests whose
++        # client is gone, whether or not they reached the scheduler.
++        # Identity-guarded: a finished or rid-reused entry belongs to another
++        # request.
++        if (
++            request is None
++            or getattr(obj, "background", False)
++            or not getattr(obj, "stream", False)
++        ):
++            return
++        try:
++            disconnected = await request.is_disconnected()
++        except BaseException:
++            return
++        if not disconnected:
++            return
++        for rid, state in request_states.items():
++            if self.rid_to_state.get(rid) is state:
++                self.abort_request(rid)
++
+     def _detect_input_format(
+         self, texts: Union[str, List[str]], is_cross_encoder: bool
+     ) -> InputFormat:
+@@ -2130,6 +2162,26 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+             finished = state.finished
+             state.event.clear()
+ 
++            # Abort the request for disconnected requests (streaming, running).
++            # The wait-timeout check above only fires while the engine is
++            # silent; this catches a client that left between engine outputs,
++            # so the stream ends no later than the next output. The identity
++            # guard keeps a finished request (its state is removed before the
++            # final output wakes the waiter) or a new request reusing the rid
++            # from being aborted.
++            if (
++                is_stream
++                and request is not None
++                and not obj.background
++                and await request.is_disconnected()
++                and self.rid_to_state.get(obj.rid) is state
++            ):
++                self.abort_request(obj.rid)
++                # Use exception to kill the whole call stack and asyncio task
++                raise ValueError(
++                    f"Request is disconnected from the client side (type 2). Abort request {obj.rid=}"
++                )
++
+             # With incremental streaming, each chunk is a delta — coalesce
+             # multiple queued chunks to avoid dropping token ids.
+             incremental_stream = is_stream and self.incremental_streaming_output
+@@ -2632,9 +2684,16 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+         # Abort the request if the client is disconnected.
+         async def abort_request():
+             await asyncio.sleep(2)
+-            rids = [obj.rid] if obj.is_single else obj.rid
+-            for rid in rids:
+-                if rid in self.rid_to_state:
++            # Match this request's states, not just its rids: by the time this
++            # fires, a finished request's rid may be held by a new request,
++            # and an AbortReq prefix-matches request ids on the scheduler.
++            if getattr(obj, "is_single", True):
++                items = [(obj.rid, obj)]
++            else:
++                items = [(obj.rid[i], obj[i]) for i in range(len(obj.rid))]
++            for rid, item in items:
++                state = self.rid_to_state.get(rid)
++                if state is not None and state.obj is item:
+                     self.abort_request(rid)
+ 
+         background_tasks = BackgroundTasks()
+@@ -4230,7 +4289,7 @@ class SignalHandler:
+ # | ---------- | ------------ | --------------- | --------------- | --------------------- | --------------------------- |
+ # | http       | yes          | validation      | background task | fast api              | del in _handle_abort_req    |
+ # | http       | yes          | waiting queue   | background task | fast api              | del in _handle_abort_req    |
+-# | http       | yes          | running         | background task | fast api              | del in _handle_batch_output |
++# | http       | yes          | running         | type 2, failed send, background task | fast api | del in _handle_batch_output |
+ # | http       | no           | validation      | http exception  | http exception        | del in _handle_abort_req    |
+ # | http       | no           | waiting queue   | type 1          | type 1 exception      | del in _handle_abort_req    |
+ # | http       | no           | running         | type 3          | type 3 exception      | del in _handle_batch_output |
+diff --git a/test/registered/unit/entrypoints/openai/test_openai_streaming_client_disconnect.py b/test/registered/unit/entrypoints/openai/test_openai_streaming_client_disconnect.py
+new file mode 100644
+index 0000000..829b25a
+--- /dev/null
++++ b/test/registered/unit/entrypoints/openai/test_openai_streaming_client_disconnect.py
+@@ -0,0 +1,708 @@
++"""
++CPU tests: a streaming /v1/chat/completions request must be aborted at the
++engine (AbortReq) when its client leaves, and rid_to_state must not leak.
++
++Drives the real TokenizerManager.generate_request and
++OpenAIServingChat._handle_streaming_request, then runs the returned
++StreamingResponse as an ASGI app (`await response(scope, receive, send)`)
++against a fake client and varied ASGI spec versions.  The client leaves in
++three ways:
++
++  * send() raises OSError on a body message (connection dies mid-stream);
++  * raw_request.is_disconnected() starts returning True;
++  * receive() returns {"type": "http.disconnect"}.
++
++The scheduler side is a plain recorder on _dispatch_to_scheduler; engine
++outputs are fed through TokenizerManager._handle_batch_output and the
++scheduler's abort echo comes back through _handle_abort_req.
++"""
++
++import asyncio
++import unittest
++from array import array
++from types import SimpleNamespace
++from unittest.mock import AsyncMock, MagicMock, Mock, patch
++
++import msgspec
++from fastapi import Request
++from starlette.requests import ClientDisconnect
++
++from sglang.test.ci.ci_register import register_cpu_ci
++from sglang.test.test_utils import CustomTestCase, maybe_stub_sgl_kernel
++
++maybe_stub_sgl_kernel()
++
++from sglang.srt.entrypoints.openai.protocol import ChatCompletionRequest  # noqa: E402
++from sglang.srt.entrypoints.openai.serving_chat import (  # noqa: E402
++    AbortingStreamingResponse,
++    OpenAIServingChat,
++)
++from sglang.srt.managers.io_struct import (  # noqa: E402
++    AbortReq,
++    BatchStrOutput,
++    GenerateReqInput,
++    RequestOutputStats,
++)
++from sglang.srt.managers.tokenizer_manager import TokenizerManager  # noqa: E402
++from sglang.srt.runtime_context import get_context  # noqa: E402
++
++register_cpu_ci(est_time=10, suite="base-a-test-cpu")
++
++_SPECS = ("2.3", "2.4", "2.5")
++
++_NOT_FINISHED = object()  # Sentinel: request has not finished yet
++
++# ---------------------------------------------------------------------------
++# Per-request field defaults for BatchStrOutput construction.
++# Categorised by value shape so that _make_batch_str_output can assign
++# type-appropriate defaults without hardcoding every field name.
++# When a field is renamed upstream, the old name simply won't appear in
++# msgspec.structs.fields() and the new name will fall through to the
++# pattern-matching or safe fallback — no test breakage.
++# ---------------------------------------------------------------------------
++
++_PER_REQUEST_INT_FIELDS = frozenset(
++    {
++        "completion_tokens",
++        "reasoning_tokens",
++        # Speculative-decoding int-scalar fields (current and historical names)
++        "spec_verify_ct",
++        "spec_accepted_drafts",
++        "spec_num_correct_drafts",
++    }
++)
++
++_PER_REQUEST_FLOAT_FIELDS = frozenset(
++    {
++        "output_token_entropy_val",
++    }
++)
++
++_PER_REQUEST_NESTED_LIST_FIELDS = frozenset(
++    {
++        # Logprob fields
++        "input_token_logprobs_val",
++        "input_token_logprobs_idx",
++        "output_token_logprobs_val",
++        "output_token_logprobs_idx",
++        "input_top_logprobs_val",
++        "input_top_logprobs_idx",
++        "output_top_logprobs_val",
++        "output_top_logprobs_idx",
++        "input_token_ids_logprobs_val",
++        "input_token_ids_logprobs_idx",
++        "output_token_ids_logprobs_val",
++        "output_token_ids_logprobs_idx",
++        # Speculative-decoding histogram fields (current and historical names)
++        "spec_acceptance_histogram",
++        "spec_correct_drafts_histogram",
++    }
++)
++
++_PER_REQUEST_OPTIONAL_FIELDS = frozenset(
++    {
++        "output_hidden_states",
++        "routed_experts",
++        "indexer_topk",
++        "placeholder_tokens_idx",
++        "placeholder_tokens_val",
++    }
++)
++
++
++def _request_stats(**overrides) -> RequestOutputStats:
++    fields = dict(
++        prompt_tokens=0,
++        cached_tokens=0,
++        cached_tokens_details=None,
++        retraction_count=0,
++        image_tokens=0,
++        audio_tokens=0,
++        video_tokens=0,
++        time_stats=None,
++    )
++    return RequestOutputStats(**{**fields, **overrides})
++
++
++def _make_batch_str_output(
++    rid: str, finished_reason=None, text: str = "hello"
++) -> BatchStrOutput:
++    """Create a minimal BatchStrOutput for a single request.
++
++    See test_tokenizer_manager_rid_cleanup.py for the full rationale: only
++    the fields that matter for test logic (rids, finished_reasons,
++    output_strs) are set explicitly; all others receive type-appropriate
++    defaults based on naming patterns.
++    """
++    if finished_reason is _NOT_FINISHED:
++        fr = None
++    elif finished_reason is None:
++        fr = {"type": "length"}
++    else:
++        fr = finished_reason
++
++    kwargs = {}
++    for f in msgspec.structs.fields(BatchStrOutput):
++        if f.name == "rids":
++            kwargs[f.name] = [rid]
++        elif f.name == "finished_reasons":
++            kwargs[f.name] = [fr]
++        elif f.name == "output_strs":
++            kwargs[f.name] = [text]
++        elif f.name == "output_ids_flat":
++            kwargs[f.name] = array("q")
++        elif f.name == "output_ids_offsets":
++            kwargs[f.name] = [0, 0]
++        elif f.name == "request_stats":
++            kwargs[f.name] = [_request_stats()]
++        elif f.name in _PER_REQUEST_INT_FIELDS:
++            kwargs[f.name] = [0]
++        elif f.name in _PER_REQUEST_FLOAT_FIELDS:
++            kwargs[f.name] = [0.0]
++        elif f.name in _PER_REQUEST_NESTED_LIST_FIELDS:
++            kwargs[f.name] = [[]]
++        elif f.name in _PER_REQUEST_OPTIONAL_FIELDS:
++            kwargs[f.name] = [None]
++        elif f.name == "output_token_sampling_mask":
++            kwargs[f.name] = None
++        # Fields with class defaults — skip, let the default be used
++        elif (
++            f.default is not msgspec.NODEFAULT
++            or f.default_factory is not msgspec.NODEFAULT
++        ):
++            continue
++        # Unknown required field — provide a safe per-request default.
++        else:
++            kwargs[f.name] = [[]]
++
++    return BatchStrOutput(**kwargs)
++
++
++class _DummyAsyncCM:
++    """Reusable no-op async context manager (stands in for an RW lock)."""
++
++    async def __aenter__(self):
++        return self
++
++    async def __aexit__(self, *exc):
++        return False
++
++
++def _make_tm_for_streaming(case) -> TokenizerManager:
++    """TokenizerManager (bypassing __init__) wired for a live streaming kick.
++
++    Everything the generate_request kick path touches is either the real
++    method (state bookkeeping, streaming) or a stand-in; the only "engine"
++    interaction is _dispatch_to_scheduler, which records every message.
++    """
++    override = get_context().override_server_args(speculative_algorithm=None)
++    override.install()
++    case.addCleanup(override.restore)
++
++    tm = TokenizerManager.__new__(TokenizerManager)
++    tm.server_args = MagicMock()
++    tm._config_updates = []
++    tm.server_args.enable_trace = False
++    tm.server_args.enable_metrics = False
++    tm.server_args.enable_lora = False
++    tm.server_args.speculative_algorithm = None
++    tm.server_args.incremental_streaming_output = False
++    tm.server_args.skip_tokenizer_init = False
++    tm.server_args.batch_notify_size = 1
++    tm.server_args.weight_version = "1"
++    tm.server_args.crash_dump_folder = ""
++    tm.server_args.dp_size = 1
++    tm.server_args.language_only = False
++    tm.server_args.tokenizer_worker_num = 1
++    tm.server_args.enable_strict_thinking = False
++    tm.disaggregation_mode = "none"
++    tm.rid_to_state = {}
++    tm.encoder_dispatch_ready = {}
++    tm.enable_metrics = False
++    tm.enable_trace = False
++    tm.enable_lora = False
++    tm.incremental_streaming_output = False
++    tm.allow_auto_truncate = False
++    tm.skip_tokenizer_init = False
++    tm.dump_requests_folder = ""
++    tm.crash_dump_folder = ""
++    tm.send_to_scheduler = MagicMock()
++
++    # generate_request kick path
++    tm.auto_create_handle_loop = Mock()
++    tm._set_default_priority = Mock()
++    tm.request_logger = Mock()
++    tm.tokenizer = None
++    tm.is_pause = False
++    tm.is_pause_cond = asyncio.Condition()
++    tm.model_update_lock = Mock()
++    tm.model_update_lock.reader_lock = _DummyAsyncCM()
++    tm.request_metrics_exporter_manager = Mock()
++    tm.request_metrics_exporter_manager.exporter_enabled.return_value = False
++    tm._lora_release_tasks = set()
++    tm._validate_and_resolve_lora = AsyncMock(return_value=None)
++    tm._release_lora_once = Mock()
++
++    # The fake scheduler: record everything the tokenizer manager sends.
++    tm.dispatched = []
++    tm._dispatch_to_scheduler = tm.dispatched.append
++
++    return tm
++
++
++def _make_serving(tm: TokenizerManager) -> OpenAIServingChat:
++    """OpenAIServingChat (bypassing __init__) with only what the streaming
++    response path reads."""
++    serving = OpenAIServingChat.__new__(OpenAIServingChat)
++    serving.tokenizer_manager = tm
++    serving.reasoning_parser = None
++    serving.tool_call_parser = None
++    serving.chat_encoding_spec = None
++    serving._encoding_adapter = None
++    serving.template_manager = None
++    serving._prompt_text_round_trip_is_lossy = False
++    serving._tokenizer_auto_adds_specials = False
++    serving.is_gpt_oss = False
++    serving.is_minimax_m3 = False
++    serving.default_sampling_params = {}
++    serving.allowed_custom_labels = []
++    return serving
++
++
++def _make_scope(spec_version: str) -> dict:
++    return {
++        "type": "http",
++        "asgi": {"spec_version": spec_version},
++        "method": "POST",
++        "path": "/v1/chat/completions",
++        "query_string": b"",
++        "headers": [],
++    }
++
++
++class _FakeClient:
++    """The fake ASGI client: records sends, can fail writes, can disconnect.
++
++    receive() is flag-based and repeatable: while the client is connected it
++    suspends (so a cancelled is_disconnected() peek observes nothing and the
++    <2.4 disconnect listener blocks); once disconnect() is called it returns
++    the disconnect message synchronously, which is what makes both
++    Request.is_disconnected() and listen_for_disconnect observe it.
++    """
++
++    def __init__(self, fail_on_body_index: int | None = None):
++        self.messages: list[dict] = []
++        self.disconnected = False
++        self._fail_on_body_index = fail_on_body_index
++        self._body_count = 0
++        self._hang = asyncio.Event()
++
++    @property
++    def body_count(self) -> int:
++        return self._body_count
++
++    @property
++    def all_bodies(self) -> bytes:
++        return b"".join(
++            m["body"] for m in self.messages if m["type"] == "http.response.body"
++        )
++
++    async def send(self, message: dict):
++        if message["type"] == "http.response.body":
++            if (
++                self._fail_on_body_index is not None
++                and self._body_count == self._fail_on_body_index
++            ):
++                raise OSError("simulated client disconnect (write failed)")
++            self._body_count += 1
++        self.messages.append(message)
++
++    async def receive(self) -> dict:
++        if self.disconnected:
++            return {"type": "http.disconnect"}
++        await self._hang.wait()
++
++    def disconnect(self):
++        self.disconnected = True
++        self._hang.set()
++
++
++def _make_request_pieces(
++    case,
++    spec_version: str,
++    rid: str = "job",
++    fail_on_body_index: int | None = None,
++    *,
++    tm: TokenizerManager | None = None,
++    serving: OpenAIServingChat | None = None,
++) -> SimpleNamespace:
++    """One streaming chat request: its TM (shared or fresh), serving, scope,
++    chat request, adapted engine request, fake client and raw ASGI request."""
++    if tm is None:
++        tm = _make_tm_for_streaming(case)
++    if serving is None:
++        serving = _make_serving(tm)
++    conn = _FakeClient(fail_on_body_index=fail_on_body_index)
++    scope = _make_scope(spec_version)
++    chat_req = ChatCompletionRequest(
++        messages=[{"role": "user", "content": "hi"}],
++        model="test-model",
++        stream=True,
++    )
++    adapted = GenerateReqInput(text="hi", rid=rid, stream=True)
++    raw_request = Request(scope, receive=conn.receive)
++    return SimpleNamespace(
++        tm=tm,
++        serving=serving,
++        conn=conn,
++        scope=scope,
++        chat_req=chat_req,
++        adapted=adapted,
++        raw_request=raw_request,
++        rid=rid,
++    )
++
++
++# ---------------------------------------------------------------------------
++# Async driver helpers
++# ---------------------------------------------------------------------------
++
++
++async def _wait_until(pred, label: str, spins: int = 2000):
++    for _ in range(spins):
++        if pred():
++            return
++        await asyncio.sleep(0)
++    raise AssertionError(f"timed out waiting for: {label}")
++
++
++async def _await_done(task: asyncio.Task, label: str, spins: int = 2000):
++    for _ in range(spins):
++        if task.done():
++            return task.result()
++        await asyncio.sleep(0)
++    raise AssertionError(f"timed out waiting for: {label}")
++
++
++async def _settle(turns: int = 16):
++    """Run pending loop work (background tasks, scheduled callbacks)."""
++    for _ in range(turns):
++        await asyncio.sleep(0)
++
++
++async def _kick(p: SimpleNamespace) -> asyncio.Task:
++    """Start _handle_streaming_request and wait until the engine request is
++    created and dispatched (the generator is then parked at its first wait)."""
++    task = asyncio.create_task(
++        p.serving._handle_streaming_request(
++            p.adapted, p.chat_req, p.raw_request
++        )
++    )
++    state = lambda: p.tm.rid_to_state.get(p.rid)  # noqa: E731
++    await _wait_until(
++        lambda: state() is not None and state().dispatched,
++        f"request {p.rid!r} created and dispatched",
++    )
++    return task
++
++
++async def _feed_output(tm: TokenizerManager, rid: str, text: str, finished=False):
++    """Feed one engine output row for `rid` through the real handler."""
++    fr = {"type": "length"} if finished else _NOT_FINISHED
++    await tm._handle_batch_output(_make_batch_str_output(rid, fr, text))
++
++
++def _aborts(tm: TokenizerManager) -> list:
++    return [m for m in tm.dispatched if isinstance(m, AbortReq)]
++
++
++class TestStreamingClientDisconnect(CustomTestCase):
++    """A leaving streaming client must abort its engine request, once."""
++
++    def _drive(self, coro):
++        """Run `coro` with asyncio.sleep neutralized (yield, never wait)."""
++        real_sleep = asyncio.sleep
++
++        async def fast_sleep(*args, **kwargs):
++            await real_sleep(0)
++
++        with patch("asyncio.sleep", fast_sleep):
++            asyncio.run(coro)
++
++    # ------------------------------------------------------------------
++    # Mode 1: the write itself fails (client connection died)
++    # ------------------------------------------------------------------
++
++    def test_send_failure_aborts_engine_request(self):
++        for spec_version in _SPECS:
++            for first_write_failure in (True, False):
++                with self.subTest(
++                    spec_version=spec_version,
++                    first_write_failure=first_write_failure,
++                ):
++                    self._drive(
++                        self._send_failure_case(spec_version, first_write_failure)
++                    )
++
++    async def _send_failure_case(self, spec_version, first_write_failure):
++        # Body messages: 0 = role chunk, 1 = "hello" delta, 2 = "hello2" delta.
++        fail_at = 0 if first_write_failure else 2
++        p = _make_request_pieces(self, spec_version, fail_on_body_index=fail_at)
++
++        resp_task = await _kick(p)
++        await _feed_output(p.tm, p.rid, "hello")
++        response = await _await_done(resp_task, "streaming response built")
++        self.assertIsInstance(response, AbortingStreamingResponse)
++
++        app_task = asyncio.create_task(
++            response(p.scope, p.conn.receive, p.conn.send)
++        )
++        if not first_write_failure:
++            await _wait_until(
++                lambda: p.conn.body_count >= 2, "role and first delta delivered"
++            )
++            await _feed_output(p.tm, p.rid, "hello2")
++        await _wait_until(app_task.done, "response call to end")
++
++        spec = tuple(int(v) for v in spec_version.split("."))
++        exc = app_task.exception()
++        if spec >= (2, 4):
++            self.assertIsInstance(exc, ClientDisconnect)
++        else:
++            self.assertIsInstance(exc, OSError)
++            self.assertNotIsInstance(exc, ClientDisconnect)
++
++        # Req 1: the AbortReq is sent by the time the response call has ended
++        # plus the loop has run pending work — for every spec version and
++        # for a first-write or later-write failure.
++        await _settle()
++        aborts = _aborts(p.tm)
++        self.assertEqual(
++            len(aborts), 1, f"expected exactly one AbortReq, got {aborts!r}"
++        )
++        self.assertEqual([a.rid for a in aborts], [p.rid])
++
++        # The failed body message (and everything after it) never reached
++        # the client.
++        if first_write_failure:
++            self.assertEqual(p.conn.body_count, 0)
++        else:
++            self.assertIn(b"hello", p.conn.all_bodies)
++            self.assertNotIn(b"hello2", p.conn.all_bodies)
++
++        # The dispatched request is retained until the scheduler's abort
++        # echo, after which rid_to_state is clean.
++        self.assertIn(p.rid, p.tm.rid_to_state)
++        p.tm._handle_abort_req(AbortReq(rid=p.rid))
++        self.assertNotIn(p.rid, p.tm.rid_to_state)
++
++    # ------------------------------------------------------------------
++    # Modes 2/3: the client is gone, observed via is_disconnected()/receive
++    # ------------------------------------------------------------------
++
++    def test_is_disconnected_aborts_engine_request(self):
++        for spec_version in _SPECS:
++            with self.subTest(spec_version=spec_version):
++                self._drive(self._disconnect_case(spec_version, via_receive=False))
++
++    def test_receive_disconnect_aborts_engine_request(self):
++        for spec_version in _SPECS:
++            with self.subTest(spec_version=spec_version):
++                self._drive(self._disconnect_case(spec_version, via_receive=True))
++
++    async def _disconnect_case(self, spec_version, via_receive):
++        p = _make_request_pieces(self, spec_version)
++
++        resp_task = await _kick(p)
++        await _feed_output(p.tm, p.rid, "hello")
++        response = await _await_done(resp_task, "streaming response built")
++        self.assertIsInstance(response, AbortingStreamingResponse)
++
++        app_task = asyncio.create_task(
++            response(p.scope, p.conn.receive, p.conn.send)
++        )
++        await _wait_until(
++            lambda: p.conn.body_count >= 2, "role and first delta delivered"
++        )
++        # The client leaves: from now on is_disconnected() is True and,
++        # on the receive channel, the disconnect message is available.
++        p.conn.disconnect()
++
++        if via_receive and tuple(int(v) for v in spec_version.split(".")) < (2, 4):
++            # Below 2.4 Starlette's disconnect listener cancels the stream
++            # task on its own — no further engine output is needed.
++            await _wait_until(app_task.done, "stream cancelled by listener")
++            bodies_at_end = p.conn.body_count
++            await _feed_output(p.tm, p.rid, "hello2")
++            await _settle()
++            self.assertEqual(
++                p.conn.body_count,
++                bodies_at_end,
++                "output after the disconnect leaked to the client",
++            )
++        else:
++            # The stream ends no later than the next engine output.
++            await _feed_output(p.tm, p.rid, "hello2")
++            await _wait_until(app_task.done, "response call to end")
++
++        self.assertIsNone(app_task.exception())
++        await _settle()
++
++        # Req 2/3: exactly one AbortReq, for exactly the leaving rid, by the
++        # time the response call has ended plus pending loop work ran.
++        aborts = _aborts(p.tm)
++        self.assertEqual(
++            len(aborts), 1, f"expected exactly one AbortReq, got {aborts!r}"
++        )
++        self.assertEqual([a.rid for a in aborts], [p.rid])
++
++        # The output after the disconnect never reached the client.
++        self.assertIn(b"hello", p.conn.all_bodies)
++        self.assertNotIn(b"hello2", p.conn.all_bodies)
++
++        # Retained until the scheduler's abort echo, then clean.
++        self.assertIn(p.rid, p.tm.rid_to_state)
++        p.tm._handle_abort_req(AbortReq(rid=p.rid))
++        self.assertNotIn(p.rid, p.tm.rid_to_state)
++
++    # ------------------------------------------------------------------
++    # Req 5: healthy streams are untouched
++    # ------------------------------------------------------------------
++
++    def test_healthy_stream_completes_without_abort(self):
++        for spec_version in _SPECS:
++            with self.subTest(spec_version=spec_version):
++                self._drive(self._healthy_case(spec_version))
++
++    async def _healthy_case(self, spec_version):
++        p = _make_request_pieces(self, spec_version)
++
++        resp_task = await _kick(p)
++        await _feed_output(p.tm, p.rid, "hello")
++        response = await _await_done(resp_task, "streaming response built")
++        self.assertIsInstance(response, AbortingStreamingResponse)
++
++        app_task = asyncio.create_task(
++            response(p.scope, p.conn.receive, p.conn.send)
++        )
++        await _wait_until(
++            lambda: p.conn.body_count >= 2, "role and first delta delivered"
++        )
++        await _feed_output(p.tm, p.rid, "hello2")
++        await _wait_until(lambda: p.conn.body_count >= 3, "second delta delivered")
++        await _feed_output(p.tm, p.rid, "hello3", finished=True)
++        await _wait_until(app_task.done, "stream to finish")
++        self.assertIsNone(app_task.exception())
++        await _settle()
++
++        body = p.conn.all_bodies
++        self.assertIn(b"hello", body)
++        self.assertIn(b"hello2", body)
++        self.assertIn(b"hello3", body)
++        self.assertTrue(
++            body.rstrip().endswith(b"data: [DONE]"),
++            f"stream did not end with [DONE]: {body!r}",
++        )
++        # No abort for a healthy stream — not from the disconnect paths and
++        # not from the background abort task that runs on clean completion.
++        self.assertEqual(_aborts(p.tm), [])
++        # The finished output already removed the state; nothing leaked.
++        self.assertNotIn(p.rid, p.tm.rid_to_state)
++
++    # ------------------------------------------------------------------
++    # Req 4: finished and reused rids are never aborted
++    # ------------------------------------------------------------------
++
++    def test_finished_rid_not_aborted_late(self):
++        """A late abort of finished "job" must not be dispatched at all —
++        on the scheduler it would prefix-match a running "job-1"."""
++        self._drive(self._finished_rid_case())
++
++    async def _finished_rid_case(self):
++        # Request A ("job") streams to completion.
++        pa = _make_request_pieces(self, "2.5", rid="job")
++        resp_task_a = await _kick(pa)
++        await _feed_output(pa.tm, "job", "hello")
++        response_a = await _await_done(resp_task_a, "A response built")
++        app_task_a = asyncio.create_task(
++            response_a(pa.scope, pa.conn.receive, pa.conn.send)
++        )
++        await _wait_until(lambda: pa.conn.body_count >= 2, "A first chunks")
++        await _feed_output(pa.tm, "job", "done", finished=True)
++        await _wait_until(app_task_a.done, "A to finish")
++        self.assertIsNone(app_task_a.exception())
++        self.assertNotIn("job", pa.tm.rid_to_state)
++        self.assertEqual(_aborts(pa.tm), [])
++
++        # Request B ("job-1") is now running with a prefix-matching rid.
++        pb = _make_request_pieces(pa.tm, pa.serving, "2.5", rid="job-1")
++        resp_task_b = await _kick(pb)
++        await _feed_output(pb.tm, "job-1", "world")
++        response_b = await _await_done(resp_task_b, "B response built")
++        app_task_b = asyncio.create_task(
++            response_b(pb.scope, pb.conn.receive, pb.conn.send)
++        )
++        await _wait_until(lambda: pb.conn.body_count >= 2, "B first chunks")
++        state_b = pb.tm.rid_to_state["job-1"]
++
++        # A's old response goes away late: its send-failure callback and its
++        # background abort task must both no-op.
++        response_a._abort_on_client_gone()
++        await pa.tm.create_abort_task(pa.adapted)()
++        await _settle()
++        self.assertEqual(_aborts(pa.tm), [], "late abort of a finished rid leaked")
++        self.assertIs(pb.tm.rid_to_state.get("job-1"), state_b)
++
++        # B was never touched and finishes normally.
++        await _feed_output(pb.tm, "job-1", "world2", finished=True)
++        await _wait_until(app_task_b.done, "B to finish")
++        self.assertIsNone(app_task_b.exception())
++        self.assertIn(b"world2", pb.conn.all_bodies)
++        self.assertEqual(_aborts(pb.tm), [])
++        self.assertFalse(pb.tm.rid_to_state)
++
++    def test_reused_rid_not_aborted_by_old_response(self):
++        """An old response going away must not abort the new request that
++        took over its rid."""
++        self._drive(self._reused_rid_case())
++
++    async def _reused_rid_case(self):
++        # Old request A: kick, finish immediately, capture its response.
++        p = _make_request_pieces(self, "2.5", rid="job")
++        resp_task_a = await _kick(p)
++        await _feed_output(p.tm, "job", "hello", finished=True)
++        response_a = await _await_done(resp_task_a, "A response built")
++        self.assertNotIn("job", p.tm.rid_to_state)
++
++        # New request B reuses the rid.
++        q = _make_request_pieces(p.tm, p.serving, "2.5", rid="job")
++        resp_task_b = await _kick(q)
++        await _feed_output(q.tm, "job", "world")
++        response_b = await _await_done(resp_task_b, "B response built")
++        app_task_b = asyncio.create_task(
++            response_b(q.scope, q.conn.receive, q.conn.send)
++        )
++        await _wait_until(lambda: q.conn.body_count >= 2, "B first chunks")
++        state_b = q.tm.rid_to_state["job"]
++
++        # A's response goes away after B took over the rid: neither its
++        # send-failure callback nor its background task may abort B.
++        response_a._abort_on_client_gone()
++        await p.tm.create_abort_task(p.adapted)()
++        await _settle()
++        self.assertEqual(
++            _aborts(p.tm), [], "old response aborted a rid-reused request"
++        )
++        self.assertIs(q.tm.rid_to_state.get("job"), state_b)
++
++        # B still streams normally to the end.
++        await _feed_output(q.tm, "job", "world2", finished=True)
++        await _wait_until(app_task_b.done, "B to finish")
++        self.assertIsNone(app_task_b.exception())
++        self.assertIn(b"world2", q.conn.all_bodies)
++        self.assertEqual(_aborts(q.tm), [])
++        self.assertFalse(q.tm.rid_to_state)
++
++
++if __name__ == "__main__":
++    unittest.main()

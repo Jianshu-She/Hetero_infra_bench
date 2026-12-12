@@ -1,0 +1,29 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+72915 inodes (129694 blocks) to write
+
+
+created 70980 files
+created 8404 directories
+created 1933 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+0
+1
+workspace ready: /home/user/infra-bench/.run/runs/qwen-vllm-queue-admission-limits-r3/workspace
+agent exit code: 124  events: 920
+patch: /home/user/infra-bench/.run/runs/qwen-vllm-queue-admission-limits-r3/patch.diff (846 lines)
+diff --git a/vllm/config/scheduler.py b/vllm/config/scheduler.py
+diff --git a/vllm/engine/arg_utils.py b/vllm/engine/arg_utils.py
+diff --git a/vllm/engine/protocol.py b/vllm/engine/protocol.py
+diff --git a/vllm/entrypoints/generate/generative_scoring/serving.py b/vllm/entrypoints/generate/generative_scoring/serving.py
+diff --git a/vllm/entrypoints/openai/chat_completion/serving.py b/vllm/entrypoints/openai/chat_completion/serving.py
+diff --git a/vllm/entrypoints/openai/completion/serving.py b/vllm/entrypoints/openai/completion/serving.py
+diff --git a/vllm/entrypoints/openai/responses/serving.py b/vllm/entrypoints/openai/responses/serving.py
+diff --git a/vllm/entrypoints/scale_out/token_in_token_out/serving.py b/vllm/entrypoints/scale_out/token_in_token_out/serving.py
+diff --git a/vllm/entrypoints/serve/exception_handling/error_response.py b/vllm/entrypoints/serve/exception_handling/error_response.py
+diff --git a/vllm/entrypoints/speech_to_text/base/serving.py b/vllm/entrypoints/speech_to_text/base/serving.py
+diff --git a/vllm/exceptions.py b/vllm/exceptions.py
+diff --git a/vllm/v1/engine/async_llm.py b/vllm/v1/engine/async_llm.py
+diff --git a/vllm/v1/engine/output_processor.py b/vllm/v1/engine/output_processor.py

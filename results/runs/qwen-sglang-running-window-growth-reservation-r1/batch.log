@@ -1,0 +1,17 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+124725 inodes (190313 blocks) to write
+
+
+created 122784 files
+created 12316 directories
+created 1939 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+0
+1
+workspace ready: /home/user/infra-bench/.run/runs/qwen-sglang-running-window-growth-reservation-r1/workspace
+agent exit code: 124  events: 706
+patch: /home/user/infra-bench/.run/runs/qwen-sglang-running-window-growth-reservation-r1/patch.diff (0 lines)
+(empty patch)

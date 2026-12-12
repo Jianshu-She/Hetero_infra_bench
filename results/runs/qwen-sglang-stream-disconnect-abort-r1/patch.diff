@@ -1,0 +1,212 @@
+diff --git a/python/sglang/srt/entrypoints/openai/serving_chat.py b/python/sglang/srt/entrypoints/openai/serving_chat.py
+index d94e259..58e8f8c 100644
+--- a/python/sglang/srt/entrypoints/openai/serving_chat.py
++++ b/python/sglang/srt/entrypoints/openai/serving_chat.py
+@@ -14,6 +14,7 @@ from typing import (
+     TYPE_CHECKING,
+     Any,
+     AsyncGenerator,
++    Awaitable,
+     Callable,
+     Dict,
+     List,
+@@ -418,6 +419,48 @@ def _build_video_config(request: ChatCompletionRequest) -> dict[str, Any] | None
+     return config or None
+ 
+ 
++class _ClientDisconnectStreamingResponse(StreamingResponse):
++    """StreamingResponse that aborts the engine request when the client
++    leaves mid-body.
++
++    Starlette runs the background abort task only when the body streams to
++    completion. A dead client makes the next body write raise OSError
++    (with asgi spec >= 2.4 starlette turns that into ClientDisconnect) or
++    cancels the body task (spec < 2.4); both skip the background task, so
++    the request would keep generating on the scheduler. Dispatch the abort
++    from the failing write instead; it is identity-guarded, so it can never
++    hit a finished or reused request id.
++    """
++
++    def __init__(self, content, *, abort_on_disconnect, **kwargs):
++        super().__init__(content, **kwargs)
++        self._abort_on_disconnect = abort_on_disconnect
++
++    async def stream_response(self, send: Callable[[dict], Awaitable[None]]) -> None:
++        await send(
++            {
++                "type": "http.response.start",
++                "status": self.status_code,
++                "headers": self.raw_headers,
++            }
++        )
++        try:
++            async for chunk in self.body_iterator:
++                if not isinstance(chunk, bytes | memoryview):
++                    chunk = chunk.encode(self.charset)
++                await send(
++                    {"type": "http.response.body", "body": chunk, "more_body": True}
++                )
++        except OSError:
++            # The client connection is gone. Abort the request now and end
++            # the stream quietly; the background task would never run.
++            self._abort_on_disconnect()
++            if hasattr(self.body_iterator, "aclose"):
++                await self.body_iterator.aclose()
++            return
++        await send({"type": "http.response.body", "body": b"", "more_body": False})
++
++
+ class OpenAIServingChat(OpenAIServingBase):
+     """Handler for /v1/chat/completions requests"""
+ 
+@@ -2506,6 +2549,21 @@ class OpenAIServingChat(OpenAIServingBase):
+         try:
+             first_chunk = await generator.__anext__()
+         except ValueError as e:
++            if raw_request is not None and await raw_request.is_disconnected():
++                # Client already left: the request was aborted upstream (or was
++                # never dispatched), and a 400 body would just fail to deliver.
++                # Close the unstarted stream quietly instead.
++                logger.info(f"[serving_chat] Client disconnected: {e}")
++                return _ClientDisconnectStreamingResponse(
++                    iter(()),
++                    media_type="text/event-stream",
++                    background=self.tokenizer_manager.create_abort_task(
++                        adapted_request
++                    ),
++                    abort_on_disconnect=self.tokenizer_manager.create_disconnect_aborter(
++                        adapted_request
++                    ),
++                )
+             return self.create_error_response(str(e))
+ 
+         async def prepend_first_chunk():
+@@ -2513,10 +2571,13 @@ class OpenAIServingChat(OpenAIServingBase):
+             async for chunk in generator:
+                 yield chunk
+ 
+-        return StreamingResponse(
++        return _ClientDisconnectStreamingResponse(
+             prepend_first_chunk(),
+             media_type="text/event-stream",
+             background=self.tokenizer_manager.create_abort_task(adapted_request),
++            abort_on_disconnect=self.tokenizer_manager.create_disconnect_aborter(
++                adapted_request
++            ),
+         )
+ 
+     async def _generate_chat_stream(
+@@ -2880,6 +2941,12 @@ class OpenAIServingChat(OpenAIServingBase):
+         except ValueError as e:
+             if not stream_started:
+                 raise
++            # Client disconnected mid-stream: the request was already aborted
++            # upstream; stop quietly instead of sending an error chunk to a
++            # client that is gone (same handling as http_server's /generate).
++            if raw_request is not None and await raw_request.is_disconnected():
++                logger.info(f"[serving_chat] Client disconnected: {e}")
++                return
+             error = self.create_streaming_error_response(str(e))
+             yield f"data: {error}\n\n"
+ 
+diff --git a/python/sglang/srt/managers/tokenizer_manager.py b/python/sglang/srt/managers/tokenizer_manager.py
+index ac489e3..2527558 100644
+--- a/python/sglang/srt/managers/tokenizer_manager.py
++++ b/python/sglang/srt/managers/tokenizer_manager.py
+@@ -2117,13 +2117,31 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+                     and await request.is_disconnected()
+                 ):
+                     # Abort the request for disconnected requests (non-streaming, waiting queue)
+-                    self.abort_request(obj.rid)
++                    self._abort_if_active(obj.rid, state)
+                     # Use exception to kill the whole call stack and asyncio task
+                     raise ValueError(
+                         f"Request is disconnected from the client side (type 1). Abort request {obj.rid=}"
+                     )
+                 continue
+ 
++            # A streaming client can leave between outputs, and starlette only
++            # surfaces that when a write fails or the receive channel reports
++            # a disconnect -- neither of which aborts the request on its own.
++            # Check on every output so the engine stops no later than the next
++            # one, and the remaining outputs are never sent.
++            if (
++                is_stream
++                and request is not None
++                and not obj.background
++                and await request.is_disconnected()
++            ):
++                # Abort the request for disconnected requests (streaming, running)
++                self._abort_if_active(obj.rid, state)
++                # Use exception to kill the whole call stack and asyncio task
++                raise ValueError(
++                    f"Request is disconnected from the client side (type 2). Abort request {obj.rid=}"
++                )
++
+             # Drain all pending outputs atomically.
+             out_list = state.out_list
+             state.out_list = []
+@@ -2215,7 +2233,7 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+                     and await request.is_disconnected()
+                 ):
+                     # Abort the request for disconnected requests (non-streaming, running)
+-                    self.abort_request(obj.rid)
++                    self._abort_if_active(obj.rid, state)
+                     # Use exception to kill the whole call stack and asyncio task
+                     raise ValueError(
+                         f"Request is disconnected from the client side (type 3). Abort request {obj.rid=}"
+@@ -2388,6 +2406,20 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+                 return_exceptions=True,
+             )
+ 
++    def _abort_if_active(self, rid: str, state: ReqState) -> bool:
++        """Dispatch an AbortReq only while `state` still owns `rid`.
++
++        The scheduler matches abort rids by prefix, so an abort for a request
++        that already finished (or whose rid was reused) would hit unrelated
++        requests -- a late abort of a finished "job" would kill a running
++        "job-1". Stale triggers (e.g. a disconnect noticed after the request
++        ended) must be a no-op instead.
++        """
++        if self.rid_to_state.get(rid) is not state or state.abort_sent:
++            return False
++        self.abort_request(rid)
++        return True
++
+     def abort_request(self, rid: str = "", abort_all: bool = False):
+         # Empty rid would startswith-match every request on the scheduler.
+         if not abort_all and not rid:
+@@ -2641,6 +2673,25 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+         background_tasks.add_task(abort_request)
+         return background_tasks
+ 
++    def create_disconnect_aborter(self, obj: GenerateReqInput):
++        # Synchronous abort for streaming responses whose body write fails
++        # because the client left. Starlette skips the background abort task
++        # in that case (the response never streams to completion), so the
++        # response object dispatches the abort itself. The (rid, state) pairs
++        # are captured now: a later trigger must abort only these exact
++        # states, never a new request that reused a finished rid.
++        pairs = [
++            (rid, self.rid_to_state[rid])
++            for rid in ([obj.rid] if obj.is_single else obj.rid)
++            if rid in self.rid_to_state
++        ]
++
++        def abort_on_disconnect():
++            for rid, state in pairs:
++                self._abort_if_active(rid, state)
++
++        return abort_on_disconnect
++
+     def auto_create_handle_loop(self):
+         if self.event_loop is not None:
+             return
+@@ -4231,6 +4282,7 @@ class SignalHandler:
+ # | http       | yes          | validation      | background task | fast api              | del in _handle_abort_req    |
+ # | http       | yes          | waiting queue   | background task | fast api              | del in _handle_abort_req    |
+ # | http       | yes          | running         | background task | fast api              | del in _handle_batch_output |
++# | http       | yes          | client gone     | type 2 / failed write | stream ends       | del in _handle_abort_req    |
+ # | http       | no           | validation      | http exception  | http exception        | del in _handle_abort_req    |
+ # | http       | no           | waiting queue   | type 1          | type 1 exception      | del in _handle_abort_req    |
+ # | http       | no           | running         | type 3          | type 3 exception      | del in _handle_batch_output |

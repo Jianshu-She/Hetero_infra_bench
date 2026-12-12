@@ -1,0 +1,194 @@
+diff --git a/vllm/v1/core/sched/scheduler.py b/vllm/v1/core/sched/scheduler.py
+index 613b2a7..352ac4d 100644
+--- a/vllm/v1/core/sched/scheduler.py
++++ b/vllm/v1/core/sched/scheduler.py
+@@ -506,6 +506,16 @@ class Scheduler(SchedulerInterface):
+         # In-flight requests still prefilling (prefill chunks + in-progress
+         # async KV loads). Their remaining-block reservation gates async loads.
+         self._inflight_prefills: set[Request] = set()
++        # Per-request reservation cache and its running sum, keeping the
++        # async-load gate O(1) in the number of in-flight prefills. The cached
++        # sum is exact unless a manager's reservation depends on global state
++        # (the HiSparse host pool); those configs fall back to the full
++        # recompute in `_inflight_prefill_reserved_blocks`.
++        self._inflight_prefill_reserved: dict[Request, int] = {}
++        self._inflight_prefill_reserved_total = 0
++        self._inflight_prefill_cache_exact = (
++            kv_cache_config.hisparse_host_num_blocks is None
++        )
+ 
+         # Requests with an async KV load, by stage (KV_FETCH_STAGES).
+         # None when not tracked (no KV connector, or no stats or load cap).
+@@ -998,6 +1008,12 @@ class Scheduler(SchedulerInterface):
+                         # No more request to preempt. Cannot schedule this request.
+                         break
+ 
++            # allocate_slots changed the request's own block state (new
++            # blocks on success, freed skipped blocks even on failure), so
++            # recompute its cached reservation before the waiting loop's
++            # gate reads the total. No-op if a preemption removed it.
++            self._refresh_inflight_prefill(request)
++
+             if new_blocks is None:
+                 if (
+                     self.policy == SchedulingPolicy.PRIORITY
+@@ -1604,7 +1620,7 @@ class Scheduler(SchedulerInterface):
+                         self.aux_output_connector.request_loading(
+                             request, num_computed_tokens
+                         )
+-                    self._inflight_prefills.add(request)
++                    self._add_inflight_prefill(request)
+                     self._set_kv_fetch_stage(request, KV_FETCH_IN_PROGRESS)
+                     skip_request(request_queue)
+                     continue
+@@ -1655,7 +1671,7 @@ class Scheduler(SchedulerInterface):
+                 prefill_admitted |= num_computed_tokens < request.num_tokens - 1
+                 # Only track requests that will still be prefilling after this chunk.
+                 if num_computed_tokens + num_new_tokens < request.num_tokens:
+-                    self._inflight_prefills.add(request)
++                    self._add_inflight_prefill(request)
+                 # Encoder-related.
+                 if encoder_inputs_to_schedule:
+                     scheduled_encoder_inputs[request_id] = encoder_inputs_to_schedule
+@@ -1886,7 +1902,7 @@ class Scheduler(SchedulerInterface):
+         self._free_request_blocks(request)
+         self.encoder_cache_manager.free(request)
+         self._pending_encoder_input_ids.pop(request.request_id, None)
+-        self._inflight_prefills.discard(request)
++        self._remove_inflight_prefill(request)
+         request.status = RequestStatus.PREEMPTED
+         request.num_computed_tokens = 0
+         if request.spec_token_ids:
+@@ -1935,9 +1951,12 @@ class Scheduler(SchedulerInterface):
+             scheduler_output.has_structured_output_requests |= (
+                 request.use_structured_output and not request.is_prefill_chunk
+             )
+-            # Drop from the in-flight-prefill set once it's no longer prefilling.
+-            if not request.is_prefill_chunk:
+-                self._inflight_prefills.discard(request)
++            # Keep the cached reservation in sync with the token progress, or
++            # drop the request once it's no longer prefilling.
++            if request.is_prefill_chunk:
++                self._refresh_inflight_prefill(request)
++            else:
++                self._remove_inflight_prefill(request)
+ 
+         # Clear the finished and preempted request IDs.
+         # NOTE: We shouldn't just clear() here because it will also affect
+@@ -2430,6 +2449,7 @@ class Scheduler(SchedulerInterface):
+                         request.num_computed_tokens -= num_rejected
+                     if request.num_output_placeholders > 0:
+                         request.num_output_placeholders -= num_rejected
++                    self._refresh_inflight_prefill(request)
+                 spec_decoding_stats = self.make_spec_decoding_stats(
+                     spec_decoding_stats,
+                     num_draft_tokens=num_draft_tokens,
+@@ -2491,6 +2511,9 @@ class Scheduler(SchedulerInterface):
+                         request,
+                         request.num_computed_tokens - request.num_in_flight_tokens,
+                     )
++                # `_update_request_with_output` (and the cache above) changed
++                # the request's token/block state; sync its cached reservation.
++                self._refresh_inflight_prefill(request)
+             elif request.pooling_params and pooler_output is not None:
+                 # Pooling stops as soon as there is output.
+                 request.status = RequestStatus.FINISHED_STOPPED
+@@ -2896,6 +2919,7 @@ class Scheduler(SchedulerInterface):
+             request.status = RequestStatus.WAITING_FOR_STREAMING_REQ
+             self.num_waiting_for_streaming_input += 1
+ 
++        self._refresh_inflight_prefill(request)
+         return False
+ 
+     def _update_request_with_output(
+@@ -3198,7 +3222,7 @@ class Scheduler(SchedulerInterface):
+ 
+         if self.aux_output_connector is not None:
+             self.aux_output_connector.request_finished(request)
+-        self._inflight_prefills.discard(request)
++        self._remove_inflight_prefill(request)
+         self._set_kv_fetch_stage(request, None)
+         connector_delay_free_blocks, kv_xfer_params = self._connector_finished(request)
+ 
+@@ -3582,6 +3606,43 @@ class Scheduler(SchedulerInterface):
+             prefill_end=max(request.num_prompt_tokens, request.num_tokens - 1),
+         )
+ 
++    def _add_inflight_prefill(self, request: Request) -> None:
++        """Track `request` as an in-flight prefill with a fresh reservation.
++
++        The reservation is recomputed unconditionally: a request can re-enter
++        while still tracked (e.g. re-admission after a finished load) with
++        changed state, so a cached value must never be trusted.
++        """
++        self._inflight_prefills.add(request)
++        prev = self._inflight_prefill_reserved.get(request)
++        reserved = self._request_remaining_blocks(request)
++        self._inflight_prefill_reserved[request] = reserved
++        if prev is not None:
++            self._inflight_prefill_reserved_total += reserved - prev
++        else:
++            self._inflight_prefill_reserved_total += reserved
++
++    def _remove_inflight_prefill(self, request: Request) -> None:
++        """Drop `request` from the in-flight prefill tracking."""
++        self._inflight_prefills.discard(request)
++        prev = self._inflight_prefill_reserved.pop(request, None)
++        if prev is not None:
++            self._inflight_prefill_reserved_total -= prev
++
++    def _refresh_inflight_prefill(self, request: Request) -> None:
++        """Recompute `request`'s cached reservation after its own state
++        changed (token progress, block allocation, load failure, ...).
++
++        No-op for requests that are not tracked.
++        """
++        prev = self._inflight_prefill_reserved.get(request)
++        if prev is None:
++            return
++        reserved = self._request_remaining_blocks(request)
++        if reserved != prev:
++            self._inflight_prefill_reserved[request] = reserved
++            self._inflight_prefill_reserved_total += reserved - prev
++
+     def _set_kv_fetch_stage(self, request: Request, stage: str | None) -> None:
+         kv_fetch_stages = self._kv_fetch_stages
+         if kv_fetch_stages is not None:
+@@ -3594,6 +3655,10 @@ class Scheduler(SchedulerInterface):
+ 
+     def _inflight_prefill_reserved_blocks(self) -> int:
+         """Num blocks in-flight prefills still need to finish (their reservation)."""
++        if self._inflight_prefill_cache_exact:
++            return self._inflight_prefill_reserved_total
++        # HiSparse reservations depend on the host block pool's free count, so
++        # the cached total cannot stay exact; recompute the full sum.
+         return sum(
+             self._request_remaining_blocks(req) for req in self._inflight_prefills
+         )
+@@ -3694,6 +3759,10 @@ class Scheduler(SchedulerInterface):
+                 request.status = RequestStatus.PREEMPTED
+             else:
+                 request.status = RequestStatus.WAITING
++            # The finished (or failed) load changed the request's cached
++            # blocks and computed-token count; sync its cached reservation
++            # before the gate is read for this request's re-admission.
++            self._refresh_inflight_prefill(request)
+ 
+         elif request.status == RequestStatus.WAITING_FOR_STRUCTURED_OUTPUT_GRAMMAR:
+             # Check whether grammar compilation has finished.
+@@ -3845,6 +3914,7 @@ class Scheduler(SchedulerInterface):
+                     )
+                     request.num_computed_tokens = req_num_computed_tokens
+ 
++                self._refresh_inflight_prefill(request)
+                 affected_req_ids.add(request.request_id)
+ 
+         return affected_req_ids, total_affected_tokens, blocks_to_evict
+@@ -3862,6 +3932,7 @@ class Scheduler(SchedulerInterface):
+                 if self.recompute_kv_load_failures:
+                     request.num_computed_tokens = 0
+                     self.failed_recving_kv_req_ids.add(req_id)
++                    self._refresh_inflight_prefill(request)
+         return set() if self.recompute_kv_load_failures else affected_req_ids
+ 
+     def _handle_invalid_blocks(

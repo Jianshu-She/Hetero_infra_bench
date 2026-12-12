@@ -1,0 +1,142 @@
+diff --git a/vllm/v1/core/sched/scheduler.py b/vllm/v1/core/sched/scheduler.py
+index 56076e4..bcf2b9e 100644
+--- a/vllm/v1/core/sched/scheduler.py
++++ b/vllm/v1/core/sched/scheduler.py
+@@ -91,6 +91,12 @@ from vllm.v1.utils import record_function_or_nullcontext
+ 
+ logger = init_logger(__name__)
+ 
++# Max consecutive steps in which the scheduler holds other requests' encoder
++# inputs for one waiting request that is blocked on encoder cache pressure
++# (see schedule()). Stops the hold if the request keeps failing to be
++# admitted, so it cannot starve the image requests behind it.
++_ENCODER_CACHE_HOLD_MAX_STEPS = 8
++
+ 
+ class Scheduler(SchedulerInterface):
+     def __init__(
+@@ -247,6 +253,11 @@ class Scheduler(SchedulerInterface):
+         # Waiting requests that are deferred, i.e. were skipped by the scheduling
+         # scan or enqueued in a blocked status.
+         self.deferred_waiting: set[Request] = set()
++        # Waiting request ID -> consecutive steps it has blocked on encoder
++        # cache pressure while holding other requests' encoder inputs (see
++        # schedule()). Bounds that hold so a request that can never be
++        # admitted does not starve the image requests behind it.
++        self._encoder_cache_hold_steps: dict[str, int] = {}
+         self.running: list[Request] = []
+ 
+         # The request IDs that are finished in between the previous and the
+@@ -1071,6 +1082,11 @@ class Scheduler(SchedulerInterface):
+                 else:
+                     step_skipped_waiting.appendleft(request_to_skip)
+ 
++            # Set once a waiting request that needs encoder cache space is
++            # blocked by in-flight encoder entries but would fit once they
++            # drain: no other request's encoder inputs are scheduled in this
++            # step, so the cache can empty out and admit the blocked request.
++            encoder_cache_hold = False
+             num_async_kv_loads = 0
+             max_async_kv_loads = (
+                 self.scheduler_config.max_async_kv_loads_per_step or float("inf")
+@@ -1113,6 +1129,14 @@ class Scheduler(SchedulerInterface):
+                     skip_request(request_queue)
+                     continue
+ 
++                if encoder_cache_hold and request.has_encoder_inputs:
++                    # Admitting this request's encoder inputs now would extend
++                    # the in-flight window and keep the blocked request's
++                    # encoder cache need unsatisfied, so defer it this step.
++                    # Text-only requests are unaffected and still admitted.
++                    skip_request(request_queue)
++                    continue
++
+                 if request.num_stale_output_tokens and not request.drop_stale_output:
+                     # Deliverable stale output still in flight: resuming now
+                     # could resample a position that output later delivers.
+@@ -1422,7 +1446,9 @@ class Scheduler(SchedulerInterface):
+                             pad_spec_decode = False
+ 
+                     # Schedule encoder inputs.
++                    encoder_input_blocked = False
+                     if request.has_encoder_inputs:
++                        num_new_tokens_before_encoder = num_new_tokens
+                         (
+                             encoder_inputs_to_schedule,
+                             num_new_tokens,
+@@ -1436,6 +1462,12 @@ class Scheduler(SchedulerInterface):
+                             encoder_compute_budget,
+                             shift_computed_tokens=self.num_prefill_lookahead,
+                         )
++                        # The encoder cache or per-step encoder budget rolled
++                        # the scheduled range back: this step cannot serve the
++                        # request's encoder inputs.
++                        encoder_input_blocked = (
++                            num_new_tokens < num_new_tokens_before_encoder
++                        )
+ 
+                     # Multi-module MTP: avoid ending a prefill chunk within
+                     # num_prefill_lookahead of the prefill end.
+@@ -1458,6 +1490,22 @@ class Scheduler(SchedulerInterface):
+                     if num_new_tokens == 0:
+                         # The request cannot be scheduled. Requeue it so it does
+                         # not stall the requests behind it.
++                        if (
++                            encoder_input_blocked
++                            and not self.scheduler_config.enable_chunked_prefill
++                            and not self.is_mm_encoder_only
++                            and self._encoder_pressure_recoverable(request)
++                        ):
++                            # The request needs the encoder cache whole and would
++                            # fit once the in-flight encoder entries drain. Hold
++                            # other requests' encoder inputs this step so the
++                            # cache empties out instead of the in-flight window
++                            # being perpetually extended by later requests.
++                            holds = self._encoder_cache_hold_steps
++                            steps = holds.get(request.request_id, 0)
++                            if steps < _ENCODER_CACHE_HOLD_MAX_STEPS:
++                                holds[request.request_id] = steps + 1
++                                encoder_cache_hold = True
+                         skip_request(request_queue)
+                         continue
+ 
+@@ -1605,6 +1653,7 @@ class Scheduler(SchedulerInterface):
+ 
+                 request = request_queue.pop_request()
+                 self.deferred_waiting.discard(request)
++                self._encoder_cache_hold_steps.pop(request_id, None)
+                 self.running.append(request)
+                 if num_external_computed_tokens > 0:
+                     # load_kv_async is False here
+@@ -2080,6 +2129,23 @@ class Scheduler(SchedulerInterface):
+         for input_id in duplicate_input_ids:
+             self.encoder_cache_manager.check_and_update_cache(request, input_id)
+ 
++    def _encoder_pressure_recoverable(self, request: Request) -> bool:
++        """Whether a request blocked on encoder cache pressure would fit once
++        the in-flight encoder entries drain.
++
++        Without chunked prefill the prompt cannot be split in front of an
++        image, so all of the request's encoder inputs must be admitted in one
++        step: the encoder cache must hold them all and the per-step encoder
++        compute budget must cover them all.
++        """
++        total_embeds = sum(
++            request.get_num_encoder_embeds(i) for i in range(request.num_encoder_inputs)
++        )
++        return (
++            total_embeds <= self.encoder_cache_manager.cache_size
++            and total_embeds <= self.max_num_encoder_input_tokens
++        )
++
+     def _try_schedule_encoder_inputs(
+         self,
+         request: Request,
+@@ -3223,6 +3289,7 @@ class Scheduler(SchedulerInterface):
+     def _free_blocks(self, request: Request):
+         assert request.is_finished()
+         self._free_request_blocks(request)
++        self._encoder_cache_hold_steps.pop(request.request_id, None)
+         del self.requests[request.request_id]
+ 
+     @property

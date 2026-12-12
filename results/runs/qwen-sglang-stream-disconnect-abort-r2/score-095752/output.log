@@ -1,0 +1,147 @@
+......F.....                                                             [100%]
+=================================== FAILURES ===================================
+_ TestExistingBehaviourKept.test_disconnect_message_aborts_running_request_asgi_2_3 _
+
+    async def drive():
+        tm = _make_tm(self)
+        response = await self.start_stream(tm, "chat")
+        first = asyncio.Event()
+    
+        async def send(message):
+            if message["type"] == "http.response.body":
+                first.set()
+    
+        async def receive():
+            await first.wait()
+            return {"type": "http.disconnect"}
+    
+>       await self.call(response, _scope("2.3"), receive, send)
+
+test_chat_stream_disconnect.py:500: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_chat_stream_disconnect.py:307: in call
+    await response(scope, receive, send)
+/workspace/repo/python/sglang/srt/entrypoints/openai/streaming_response.py:81: in __call__
+    await self.stream_response(send)
+/workspace/repo/python/sglang/srt/entrypoints/openai/streaming_response.py:95: in stream_response
+    async for chunk in self.body_iterator:
+/workspace/repo/python/sglang/srt/entrypoints/openai/serving_chat.py:2517: in prepend_first_chunk
+    async for chunk in generator:
+/workspace/repo/python/sglang/srt/entrypoints/openai/serving_chat.py:2603: in _generate_chat_stream
+    async for content in request_output:
+/workspace/repo/python/sglang/srt/managers/tokenizer_manager.py:1017: in generate_request
+    async for response in self._wait_one_response(obj, request):
+/workspace/repo/python/sglang/srt/managers/tokenizer_manager.py:2110: in _stream_one_response
+    await asyncio.wait_for(
+/usr/local/lib/python3.12/asyncio/tasks.py:520: in wait_for
+    return await fut
+           ^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <asyncio.locks.Event object at 0x1473a0035dc0 [unset]>
+
+    async def wait(self):
+        """Block until the internal flag is true.
+    
+        If the internal flag is true on entry, return True
+        immediately.  Otherwise, block until another coroutine calls
+        set() to set the flag to true, then return True.
+        """
+        if self._value:
+            return True
+    
+        fut = self._get_loop().create_future()
+        self._waiters.append(fut)
+        try:
+>           await fut
+E           asyncio.exceptions.CancelledError
+
+/usr/local/lib/python3.12/asyncio/locks.py:212: CancelledError
+
+The above exception was the direct cause of the following exception:
+
+self = <test_chat_stream_disconnect.TestExistingBehaviourKept testMethod=test_disconnect_message_aborts_running_request_asgi_2_3>
+
+    def test_disconnect_message_aborts_running_request_asgi_2_3(self):
+        """Older servers report a lost client as an http.disconnect message."""
+    
+        async def drive():
+            tm = _make_tm(self)
+            response = await self.start_stream(tm, "chat")
+            first = asyncio.Event()
+    
+            async def send(message):
+                if message["type"] == "http.response.body":
+                    first.set()
+    
+            async def receive():
+                await first.wait()
+                return {"type": "http.disconnect"}
+    
+            await self.call(response, _scope("2.3"), receive, send)
+            self.assertEqual(set(_aborts(tm)), {"chat"})
+    
+>       self.run_async(drive())
+
+test_chat_stream_disconnect.py:503: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_chat_stream_disconnect.py:269: in run_async
+    return asyncio.run(bounded())
+           ^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+uvloop/loop.pyx:1514: in uvloop.loop.Loop.run_until_complete
+    return future.result()
+test_chat_stream_disconnect.py:267: in bounded
+    return await asyncio.wait_for(coro, timeout=_CALL_TIMEOUT)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.12/asyncio/tasks.py:519: in wait_for
+    async with timeouts.timeout(timeout):
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <Timeout [expired]>
+exc_type = <class 'asyncio.exceptions.CancelledError'>
+exc_val = CancelledError(), exc_tb = <traceback object at 0x1473a0256e80>
+
+    async def __aexit__(
+        self,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
+    ) -> Optional[bool]:
+        assert self._state in (_State.ENTERED, _State.EXPIRING)
+    
+        if self._timeout_handler is not None:
+            self._timeout_handler.cancel()
+            self._timeout_handler = None
+    
+        if self._state is _State.EXPIRING:
+            self._state = _State.EXPIRED
+    
+            if self._task.uncancel() <= self._cancelling and exc_type is exceptions.CancelledError:
+                # Since there are no new cancel requests, we're
+                # handling this.
+>               raise TimeoutError from exc_val
+E               TimeoutError
+
+/usr/local/lib/python3.12/asyncio/timeouts.py:115: TimeoutError
+=============================== warnings summary ===============================
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+../../workspace/repo/python/sglang/srt/layers/quantization/awq/awq.py:53
+  /workspace/repo/python/sglang/srt/layers/quantization/awq/awq.py:53: UserWarning: Only CUDA, HIP and XPU support AWQ currently.
+    warnings.warn(f"Only CUDA, HIP and XPU support AWQ currently.")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test_chat_stream_disconnect.py::TestExistingBehaviourKept::test_disconnect_message_aborts_running_request_asgi_2_3
+1 failed, 11 passed, 3 warnings in 130.53s (0:02:10)

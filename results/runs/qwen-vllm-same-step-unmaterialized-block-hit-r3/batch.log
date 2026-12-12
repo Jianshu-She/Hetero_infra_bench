@@ -1,0 +1,17 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+96891 inodes (162214 blocks) to write
+
+
+created 94947 files
+created 9469 directories
+created 1942 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+0
+1
+workspace ready: /home/user/infra-bench/.run/runs/qwen-vllm-same-step-unmaterialized-block-hit-r3/workspace
+agent exit code: 1  events: 147
+patch: /home/user/infra-bench/.run/runs/qwen-vllm-same-step-unmaterialized-block-hit-r3/patch.diff (0 lines)
+(empty patch)

@@ -1,0 +1,295 @@
+diff --git a/python/sglang/srt/entrypoints/openai/serving_chat.py b/python/sglang/srt/entrypoints/openai/serving_chat.py
+index d94e259..7f8229b 100644
+--- a/python/sglang/srt/entrypoints/openai/serving_chat.py
++++ b/python/sglang/srt/entrypoints/openai/serving_chat.py
+@@ -87,6 +87,9 @@ from sglang.srt.entrypoints.openai.protocol import (
+ )
+ from sglang.srt.entrypoints.openai.serving_base import OpenAIServingBase
+ from sglang.srt.entrypoints.openai.sse_utils import build_sse_content
++from sglang.srt.entrypoints.openai.streaming_response import (
++    DisconnectAbortingStreamingResponse,
++)
+ from sglang.srt.entrypoints.openai.usage_processor import UsageProcessor
+ from sglang.srt.entrypoints.openai.utils import (
+     cached_tokens_details_from_dict,
+@@ -2509,14 +2512,37 @@ class OpenAIServingChat(OpenAIServingBase):
+             return self.create_error_response(str(e))
+ 
+         async def prepend_first_chunk():
+-            yield first_chunk
+-            async for chunk in generator:
+-                yield chunk
++            try:
++                yield first_chunk
++                async for chunk in generator:
++                    yield chunk
++            finally:
++                # Close the stream generator explicitly when this body is torn
++                # down early (client left, failed write): the engine-side abort
++                # rides on the generator unwinding and must not wait for GC.
++                await generator.aclose()
++
++        tokenizer_manager = self.tokenizer_manager
++        # The rid(s) this stream owns and the ReqState registered for each,
++        # captured after kick-start so the request is already in rid_to_state.
++        # They identity-guard the abort sent when the client leaves, so a
++        # finished request whose rid was freed or reused is never touched.
++        rids = (
++            [adapted_request.rid] if adapted_request.is_single else adapted_request.rid
++        )
++        request_states = {
++            rid: tokenizer_manager.rid_to_state.get(rid) for rid in rids
++        }
+ 
+-        return StreamingResponse(
++        return DisconnectAbortingStreamingResponse(
+             prepend_first_chunk(),
++            request_states=request_states,
++            raw_request=raw_request,
++            tokenizer_manager=tokenizer_manager,
+             media_type="text/event-stream",
+-            background=self.tokenizer_manager.create_abort_task(adapted_request),
++            background=tokenizer_manager.create_abort_task(
++                adapted_request, request_states
++            ),
+         )
+ 
+     async def _generate_chat_stream(
+@@ -2557,6 +2583,9 @@ class OpenAIServingChat(OpenAIServingBase):
+ 
+         stream_started = False
+         error_aborted = False
++        request_output = self.tokenizer_manager.generate_request(
++            adapted_request, raw_request
++        )
+         try:
+             include_usage, continuous_usage_stats = should_include_usage(
+                 request.stream_options,
+@@ -2571,9 +2600,7 @@ class OpenAIServingChat(OpenAIServingBase):
+                 and raw_request.headers.get("x-sglext-ids-framed") == "1"
+             )
+ 
+-            async for content in self.tokenizer_manager.generate_request(
+-                adapted_request, raw_request
+-            ):
++            async for content in request_output:
+                 index = content.get("index", 0)
+ 
+                 prompt_tokens[index] = self._reported_prompt_tokens(
+@@ -2882,6 +2909,13 @@ class OpenAIServingChat(OpenAIServingBase):
+                 raise
+             error = self.create_streaming_error_response(str(e))
+             yield f"data: {error}\n\n"
++        finally:
++            # Close the engine-side generator deterministically instead of
++            # relying on GC. Unwinding it releases any rid_to_state entry this
++            # stream still owns (identity-guarded in
++            # TokenizerManager._release_req_states_on_failure), aborting the
++            # request if it is still live.
++            await request_output.aclose()
+ 
+         yield "data: [DONE]\n\n"
+ 
+diff --git a/python/sglang/srt/entrypoints/openai/streaming_response.py b/python/sglang/srt/entrypoints/openai/streaming_response.py
+new file mode 100644
+index 0000000..239961f
+--- /dev/null
++++ b/python/sglang/srt/entrypoints/openai/streaming_response.py
+@@ -0,0 +1,163 @@
++"""Streaming SSE response that aborts a still-running request when the client leaves.
++
++Starlette's ``StreamingResponse`` never tells the engine that its client went
++away. If the client disconnects while the app is blocked waiting for the next
++chunk, nothing observes it (on ASGI spec >= 2.4 Starlette does not even call
++``receive()``); and if a body ``send`` raises ``OSError``, the error propagates
++out of the response call so the ``create_abort_task`` background task never
++runs. The only thing that then cleans up is GC of the body generator, so the
++scheduler keeps generating until the token limit and the ``rid_to_state``
++entry lingers.
++
++This subclass makes client departure deterministic and safe:
++
++* a body write that fails (``send`` raises ``OSError``) stops the stream;
++* ``raw_request.is_disconnected()`` returning true — which also consumes the
++  ``http.disconnect`` receive message on older ASGI spec versions — stops the
++  stream before the next chunk reaches the client;
++* in both cases the body generator chain is closed explicitly (no GC reliance)
++  and the scheduler is told to abort the request;
++* every abort is identity-guarded: it is only sent if the rid still maps to the
++  ``ReqState`` this stream owns, so a finished request whose rid was freed —
++  or already reused by a new request — is never touched. Scheduler aborts
++  match rids by prefix, so a late abort for ``"job"`` would also stop a
++  running ``"job-1"``.
++"""
++
++from __future__ import annotations
++
++import logging
++from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional
++
++from starlette.responses import StreamingResponse
++from starlette.types import Receive, Scope, Send
++
++if TYPE_CHECKING:
++    from fastapi import Request
++    from sglang.srt.managers.tokenizer_manager import ReqState
++
++logger = logging.getLogger(__name__)
++
++
++class DisconnectAbortingStreamingResponse(StreamingResponse):
++    """StreamingResponse that aborts the engine request when the client leaves.
++
++    ``request_states`` maps every rid of the request to the ``ReqState`` the
++    ``TokenizerManager`` registered for it. The stream only aborts a rid while
++    it still maps to that exact state, so a finished or rid-reused request is
++    never touched.
++    """
++
++    def __init__(
++        self,
++        content: Any,
++        *,
++        request_states: Dict[str, "ReqState"],
++        raw_request: Optional["Request"] = None,
++        tokenizer_manager: Any = None,
++        status_code: int = 200,
++        headers: Optional[Mapping[str, str]] = None,
++        media_type: Optional[str] = None,
++        background: Any = None,
++    ) -> None:
++        super().__init__(
++            content,
++            status_code=status_code,
++            headers=headers,
++            media_type=media_type,
++            background=background,
++        )
++        self._request_states = request_states
++        self._raw_request = raw_request
++        self._tokenizer_manager = tokenizer_manager
++
++    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
++        # Starlette only listens for http.disconnect on spec versions below
++        # 2.4; on newer versions the app is the only component that ever reads
++        # receive(). Client departure is detected in stream_response instead,
++        # so behavior is identical for any scope["asgi"]["spec_version"].
++        if scope.get("type") == "websocket":
++            send = self._wrap_websocket_denial_send(send)
++        await self.stream_response(send)
++        if self.background is not None:
++            await self.background()
++
++    async def stream_response(self, send: Send) -> None:
++        client_gone = False
++        try:
++            await send(
++                {
++                    "type": "http.response.start",
++                    "status": self.status_code,
++                    "headers": self.raw_headers,
++                }
++            )
++            async for chunk in self.body_iterator:
++                if await self._client_is_gone():
++                    client_gone = True
++                    break
++                if not isinstance(chunk, (bytes, memoryview)):
++                    chunk = chunk.encode(self.charset)
++                try:
++                    await send(
++                        {
++                            "type": "http.response.body",
++                            "body": chunk,
++                            "more_body": True,
++                        }
++                    )
++                except OSError:
++                    # The client is gone and no further byte can reach it.
++                    client_gone = True
++                    break
++            else:
++                await send(
++                    {"type": "http.response.body", "body": b"", "more_body": False}
++                )
++        except OSError:
++            # The response-start or final message could not be written: the
++            # client is gone.
++            client_gone = True
++        finally:
++            if client_gone:
++                await self._abort_client_gone_stream()
++
++    async def _client_is_gone(self) -> bool:
++        if self._raw_request is None:
++            return False
++        try:
++            return await self._raw_request.is_disconnected()
++        except Exception:
++            # A receive that raises means the connection broke underneath us.
++            return True
++
++    async def _abort_client_gone_stream(self) -> None:
++        tokenizer_manager = self._tokenizer_manager
++        if tokenizer_manager is not None:
++            for rid, state in self._request_states.items():
++                if state is None:
++                    continue
++                # Identity guard, checked in the same synchronous window as the
++                # dispatch: only abort while this stream's own state still owns
++                # the rid. A finished request has freed its rid and a new
++                # request may already have taken it over.
++                if tokenizer_manager.rid_to_state.get(rid) is not state:
++                    continue
++                try:
++                    tokenizer_manager.abort_request(rid)
++                except Exception:
++                    logger.exception(
++                        "Failed to abort request %s on client disconnect", rid
++                    )
++
++        # Close the body chain deterministically instead of relying on GC.
++        # Unwinding the generators releases any rid_to_state entry this stream
++        # still owns, identity-guarded in
++        # TokenizerManager._release_req_states_on_failure, and abort_request()
++        # deduplicates via state.abort_sent, so a second dispatch cannot occur.
++        try:
++            await self.body_iterator.aclose()
++        except Exception:
++            logger.exception(
++                "Failed to close streaming body after client disconnect"
++            )
+diff --git a/python/sglang/srt/managers/tokenizer_manager.py b/python/sglang/srt/managers/tokenizer_manager.py
+index ac489e3..f65546b 100644
+--- a/python/sglang/srt/managers/tokenizer_manager.py
++++ b/python/sglang/srt/managers/tokenizer_manager.py
+@@ -2628,14 +2628,26 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+         freeze_gc("Tokenizer Manager", gc_threshold)
+         return None
+ 
+-    def create_abort_task(self, obj: GenerateReqInput):
++    def create_abort_task(
++        self,
++        obj: GenerateReqInput,
++        request_states: Optional[Dict[str, ReqState]] = None,
++    ):
+         # Abort the request if the client is disconnected.
+         async def abort_request():
+             await asyncio.sleep(2)
+             rids = [obj.rid] if obj.is_single else obj.rid
+             for rid in rids:
+-                if rid in self.rid_to_state:
+-                    self.abort_request(rid)
++                if rid not in self.rid_to_state:
++                    continue
++                if request_states is not None and self.rid_to_state[rid] is not (
++                    request_states.get(rid)
++                ):
++                    # The request finished before this ran and its rid was
++                    # reused by a new request. Aborting is prefix-matched by
++                    # the scheduler, so it would also stop unrelated requests.
++                    continue
++                self.abort_request(rid)
+ 
+         background_tasks = BackgroundTasks()
+         background_tasks.add_task(abort_request)

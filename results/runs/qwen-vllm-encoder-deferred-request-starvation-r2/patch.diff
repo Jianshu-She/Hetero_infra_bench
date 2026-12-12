@@ -1,0 +1,74 @@
+diff --git a/vllm/v1/core/sched/scheduler.py b/vllm/v1/core/sched/scheduler.py
+index 56076e4..938c4d8 100644
+--- a/vllm/v1/core/sched/scheduler.py
++++ b/vllm/v1/core/sched/scheduler.py
+@@ -1057,6 +1057,11 @@ class Scheduler(SchedulerInterface):
+             step_skipped_async_kv: deque[Request] = deque()
+             # Async loads started this step: newer than any block-holder.
+             step_started_kv_loads: list[Request] = []
++            # Set when a waiting request stalled on encoder-cache capacity
++            # although it could fit an empty cache. Later encoder-needing
++            # requests are then deferred behind it so the cache space it is
++            # waiting for is not re-occupied by the requests behind it.
++            encoder_stall_blocker: Request | None = None
+ 
+             def skip_request(from_queue: RequestQueue) -> None:
+                 request_to_skip = from_queue.pop_request()
+@@ -1113,6 +1118,18 @@ class Scheduler(SchedulerInterface):
+                     skip_request(request_queue)
+                     continue
+ 
++                if (
++                    encoder_stall_blocker is not None
++                    and request.has_encoder_inputs
++                    and not self.scheduler_config.enable_chunked_prefill
++                    and not self.is_mm_encoder_only
++                ):
++                    # Defer behind the stalled request so the encoder cache
++                    # space it is waiting for is not re-occupied this step.
++                    # Text-only requests are unaffected.
++                    skip_request(request_queue)
++                    continue
++
+                 if request.num_stale_output_tokens and not request.drop_stale_output:
+                     # Deliverable stale output still in flight: resuming now
+                     # could resample a position that output later delivers.
+@@ -1456,6 +1473,20 @@ class Scheduler(SchedulerInterface):
+                         num_new_tokens = 0
+ 
+                     if num_new_tokens == 0:
++                        if (
++                            encoder_stall_blocker is None
++                            and request.has_encoder_inputs
++                            and not self.scheduler_config.enable_chunked_prefill
++                            and not self.is_mm_encoder_only
++                            and request.request_id
++                            not in self.encoder_cache_mismatch_reqs
++                            and self._encoder_request_fits_capacity(request)
++                        ):
++                            # The stall is encoder-cache capacity and the
++                            # request could fit an empty cache: hold the line
++                            # behind it. A request that can never fit keeps
++                            # deferring only itself, so later requests pass.
++                            encoder_stall_blocker = request
+                         # The request cannot be scheduled. Requeue it so it does
+                         # not stall the requests behind it.
+                         skip_request(request_queue)
+@@ -2080,6 +2111,17 @@ class Scheduler(SchedulerInterface):
+         for input_id in duplicate_input_ids:
+             self.encoder_cache_manager.check_and_update_cache(request, input_id)
+ 
++    def _encoder_request_fits_capacity(self, request: Request) -> bool:
++        """Whether all of the request's encoder embeddings fit in an empty
++        encoder cache and an empty per-step encoder budget."""
++        total_embeds = sum(
++            request.get_num_encoder_embeds(i) for i in range(request.num_encoder_inputs)
++        )
++        return (
++            total_embeds <= self.encoder_cache_manager.cache_size
++            and total_embeds <= self.max_num_encoder_input_tokens
++        )
++
+     def _try_schedule_encoder_inputs(
+         self,
+         request: Request,

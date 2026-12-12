@@ -1,0 +1,75 @@
+diff --git a/python/sglang/srt/managers/schedule_policy.py b/python/sglang/srt/managers/schedule_policy.py
+index 5e6e544..e2c68ba 100644
+--- a/python/sglang/srt/managers/schedule_policy.py
++++ b/python/sglang/srt/managers/schedule_policy.py
+@@ -80,6 +80,7 @@ from sglang.srt.mem_cache.base_prefix_cache import (
+     zero_match_result,
+ )
+ from sglang.srt.mem_cache.capacity import capacity_decision, create_prefill_budget
++from sglang.srt.mem_cache.prefill_budget import ChainPrefillBudget
+ from sglang.srt.mem_cache.common import (
+     match_kv_cache,
+     prefill_load_tokens,
+@@ -1199,6 +1200,8 @@ class PrefillAdder:
+                     for r in running_batch.reqs
+                 ]
+             )
++            # The same progress in every window pool the budget keeps
++            self._reserve_running_request_windows(running_batch.reqs)
+ 
+         self.is_hybrid_swa = self.token_to_kv_pool_allocator.has_window_pool
+         self.is_hybrid_ssm_cache = self.tree_cache.supports_mamba()
+@@ -1284,6 +1287,53 @@ class PrefillAdder:
+             * ratio,
+         )
+ 
++    def _reserve_running_request_windows(self, reqs: List[Req]) -> None:
++        """Hold in every window pool the rows the running requests may still
++        add there while they decode out the output the main pool already
++        reserved for them; a new admission must not take rows a running
++        request's own retirement has not released yet.
++
++        A request's occupied window rows are its page-allocated rows less
++        what its own retirement already freed for it (no credit at the first
++        decode: nothing is retired yet, and the prefix tree may still take
++        over the prompt). Retirement keeps the retained window plus what it
++        evicts beside it and what a decode allocates ahead, over the prefix
++        the request cannot free (``window_dead_lo``), so its occupied rows
++        peak there, and it may still add at most the distance from its
++        occupied rows to that peak -- capped by the rows its remaining
++        output can write.
++        """
++        budget = self.memory_budget
++        if not isinstance(budget, ChainPrefillBudget) or not budget.windows:
++            return
++        page = budget.page_size
++        ahead = budget.retirement.decode_retire_lag
++        beside = max(
++            budget.retirement.eviction_interval, budget.checkpoint_interval
++        )
++        for req in reqs:
++            remaining = self._get_running_request_total_token_offset(req)
++            if remaining <= 0:
++                continue
++            kv = req.kv
++            dead_lo = kv.window_dead_lo(page)
++            allocated_rows = budget.ceil_paged_tokens(kv.kv_allocated_len)
++            for name, window in budget.windows:
++                credit = 0
++                if req.decode_batch_idx >= 1:
++                    credit = max(0, kv.get_evicted_seqlen(name) - dead_lo)
++                occupied = allocated_rows - credit
++                # The peak of the occupied rows: the retained window, the
++                # rows retirement keeps beside it or a page behind it, a
++                # decode's ahead, the prefix floor; a page of rounding.
++                peak = max(
++                    window + beside + page,
++                    budget.ceil_paged_tokens(max(window, page)) + 2 * page,
++                ) + ahead + dead_lo + page
++                reservation = min(remaining + page - 1, peak - occupied)
++                if reservation > 0:
++                    budget.window_offsets[name] += reservation
++
+     @property
+     def rem_total_tokens(self):
+         return self.memory_budget.remaining_total

@@ -1,0 +1,18 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+117355 inodes (188649 blocks) to write
+
+
+created 115414 files
+created 12275 directories
+created 1939 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+0
+1
+workspace ready: /home/user/infra-bench/.run/runs/qwen-sglang-spf-shared-prefix-dedupe-order-r2/workspace
+agent exit code: 0  events: 265
+patch: /home/user/infra-bench/.run/runs/qwen-sglang-spf-shared-prefix-dedupe-order-r2/patch.diff (210 lines)
+diff --git a/python/sglang/srt/managers/schedule_policy.py b/python/sglang/srt/managers/schedule_policy.py
+diff --git a/test/registered/unit/managers/test_schedule_policy.py b/test/registered/unit/managers/test_schedule_policy.py

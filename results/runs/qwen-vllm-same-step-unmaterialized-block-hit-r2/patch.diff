@@ -1,0 +1,222 @@
+diff --git a/vllm/v1/core/block_pool.py b/vllm/v1/core/block_pool.py
+index 5932645..b31e3e0 100644
+--- a/vllm/v1/core/block_pool.py
++++ b/vllm/v1/core/block_pool.py
+@@ -171,6 +171,15 @@ class BlockPool:
+         # Callbacks for blocks released with ``unpin_blocks`` whose contents
+         # are still being read until the pool reuses them.
+         self._reuse_watchers: dict[int, Callable[[KVCacheBlock], None]] = {}
++        # Block IDs whose prefix-cache content is registered but not yet
++        # written: it is produced by the current step's forward pass or by a
++        # copy scheduled in the current step. Cleared by `clear_unfilled_blocks`
++        # at each step boundary.
++        self.unfilled_block_ids: set[int] = set()
++
++    def clear_unfilled_blocks(self) -> None:
++        """Mark every registered block as filled (new step boundary)."""
++        self.unfilled_block_ids.clear()
+ 
+     def get_cached_block(
+         self, block_hash: BlockHash, kv_cache_group_ids: list[int]
+@@ -200,6 +209,25 @@ class BlockPool:
+             cached_blocks.append(block)
+         return cached_blocks
+ 
++    def get_filled_block(self, key: BlockHashWithGroupId) -> KVCacheBlock | None:
++        """Get a cached block under `key` whose content is already written.
++
++        A block marked unfilled (registered this step, content produced by
++        this step) is skipped; duplicates are the only place a filled
++        alternate can live. Returns None if every block under `key` is
++        unfilled.
++        """
++        block_map = self.cached_block_hash_to_block
++        primary_id = block_map._cache.get(key)
++        if primary_id is not None and primary_id not in self.unfilled_block_ids:
++            return self.blocks[primary_id]
++        dup_ids = block_map._dup_ids.get(key)
++        if dup_ids is not None:
++            for block_id in dup_ids:
++                if block_id not in self.unfilled_block_ids:
++                    return self.blocks[block_id]
++        return None
++
+     def cache_full_blocks(
+         self,
+         request: Request,
+@@ -523,6 +551,10 @@ class BlockPool:
+             block,
+             num_tokens=num_hash_blocks * self.hash_block_size,
+         )
++        if not already_cached:
++            # The entry is new this step, so the block's content for it is
++            # only written by this step's forward or a same-step copy.
++            self.unfilled_block_ids.add(block.block_id)
+         if self.enable_kv_cache_events and not already_cached:
+             parent_hash, block_start = self._get_partial_block_parent_hash_and_start(
+                 request, num_tokens
+@@ -887,6 +919,7 @@ class BlockPool:
+         # new map created after the startup gc.freeze() would not be frozen.
+         self.cached_block_hash_to_block.clear()
+         self.cached_block_hashes_by_block.clear()
++        self.unfilled_block_ids.clear()
+         if self._reuse_watchers:
+             self._notify_reuse(
+                 [self.blocks[block_id] for block_id in list(self._reuse_watchers)]
+diff --git a/vllm/v1/core/kv_cache_coordinator.py b/vllm/v1/core/kv_cache_coordinator.py
+index 09d6a19..08f89c4 100644
+--- a/vllm/v1/core/kv_cache_coordinator.py
++++ b/vllm/v1/core/kv_cache_coordinator.py
+@@ -463,6 +463,9 @@ class KVCacheCoordinator(ABC):
+ 
+     def new_step_starts(self) -> None:
+         """Notify each manager that a new step is starting."""
++        # Blocks registered last step are filled by now: their content was
++        # produced by last step's forward or a copy scheduled with it.
++        self.block_pool.clear_unfilled_blocks()
+         for manager in self.single_type_managers:
+             manager.new_step_starts()
+ 
+diff --git a/vllm/v1/core/single_type_kv_cache_manager.py b/vllm/v1/core/single_type_kv_cache_manager.py
+index 7067aa4..b7e3439 100644
+--- a/vllm/v1/core/single_type_kv_cache_manager.py
++++ b/vllm/v1/core/single_type_kv_cache_manager.py
+@@ -378,6 +378,14 @@ class SingleTypeKVCacheManager(ABC):
+             # Reserve the extra block that allocate_new_blocks pulls for the
+             # partial-hit CoW redirect.
+             num_new_blocks += 1
++            source_block = new_computed_blocks[-1]
++            if source_block.block_id in self.block_pool.unfilled_block_ids:
++                # The hit's tail is written by this step, so the CoW copy
++                # would read garbage. Admit only when a filled block for the
++                # same prefix position exists to copy from; otherwise defer
++                # to the next step.
++                if self.block_pool.get_filled_block(source_block.block_hash) is None:
++                    return self.block_pool.num_gpu_blocks + 1
+         return num_new_blocks + num_evictable_blocks
+ 
+     def add_local_computed_blocks(
+@@ -415,6 +423,21 @@ class SingleTypeKVCacheManager(ABC):
+             # num_skipped_blocks > len(new_computed_blocks).
+             new_computed_blocks = new_computed_blocks[num_skipped_blocks:]
+ 
++        # A partial tail registered this step holds no content yet. If a
++        # filled block for the same prefix position exists, land the hit on
++        # it so the CoW copy reads from it; get_num_blocks_to_allocate
++        # deferred the request when none exists.
++        if (
++            self._has_partial_local_hit(new_computed_blocks, num_local_computed_tokens)
++            and new_computed_blocks[-1].block_id
++            in self.block_pool.unfilled_block_ids
++        ):
++            filled_block = self.block_pool.get_filled_block(
++                new_computed_blocks[-1].block_hash
++            )
++            assert filled_block is not None
++            new_computed_blocks = (*new_computed_blocks[:-1], filled_block)
++
+         # Touch the computed blocks to make sure they won't be evicted.
+         if self.enable_caching:
+             self.block_pool.touch(new_computed_blocks)
+@@ -614,6 +637,8 @@ class SingleTypeKVCacheManager(ABC):
+         req_blocks[block_idx] = cow_block
+         self._pending_cow_copies.append((source_block, cow_block))
+         cow_block.ref_cnt += 1
++        # The copy that fills cow_block runs later in this step.
++        self.block_pool.unfilled_block_ids.add(cow_block.block_id)
+ 
+     def cache_blocks(
+         self,
+@@ -664,6 +689,9 @@ class SingleTypeKVCacheManager(ABC):
+             reachable_boundaries=reachable_boundaries,
+             dcp_world_size=self.dcp_world_size,
+         )
++        new_full_blocks = self.req_to_blocks[request.request_id][
++            num_cached_blocks:num_full_blocks
++        ]
+         self.block_pool.cache_full_blocks(
+             request=request,
+             blocks=self.req_to_blocks[request.request_id],
+@@ -673,6 +701,11 @@ class SingleTypeKVCacheManager(ABC):
+             kv_cache_group_id=self.kv_cache_group_id,
+             block_mask=block_mask,
+         )
++        # Content of these blocks is written by this step's forward; a
++        # same-step hit on them must not copy or read state from them.
++        for i, block in enumerate(new_full_blocks):
++            if not block.is_null and (block_mask is None or block_mask[i]):
++                self.block_pool.unfilled_block_ids.add(block.block_id)
+ 
+         self.num_cached_block[request.request_id] = num_full_blocks
+ 
+@@ -1957,7 +1990,6 @@ class MambaManager(SingleTypeKVCacheManager):
+         self.keep_decode_resume_state = (
+             self.enable_caching and self.retention_interval == 0
+         )
+-        self.cached_blocks_this_step: set[BlockHashWithGroupId] = set()
+         self._pending_prefill_checkpoints: dict[str, tuple[int, KVCacheBlock]] = {}
+         if self.prefix_caching:
+             # Mapping from request ID to the index of the block
+@@ -2264,12 +2296,12 @@ class MambaManager(SingleTypeKVCacheManager):
+     ) -> int:
+         if (
+             len(new_computed_blocks) > 0
+-            and new_computed_blocks[-1].block_hash in self.cached_blocks_this_step
++            and new_computed_blocks[-1].block_id
++            in self.block_pool.unfilled_block_ids
+         ):
+-            # Mamba can't rely on blocks generated by other requests in the current step
+-            # To put it in the next step, we return num_gpu_blocks + 1 so
+-            # that kv_cache_manager will think there is no enough blocks to allocate now
+-            # and don't schedule it in the current step.
++            # The hit's state block is filled by this step's forward or a
++            # same-step copy, so the request must not read it; report more
++            # blocks than the pool has to defer it to the next step.
+             return self.block_pool.num_gpu_blocks + 1
+         if not self.prefix_caching:
+             # Allocate extra `num_speculative_blocks` blocks for
+@@ -2458,7 +2490,7 @@ class MambaManager(SingleTypeKVCacheManager):
+                     if cow_block.block_hash is not None:
+                         # The moved entry is only filled by this step's
+                         # copy, so defer same-step hits on it.
+-                        self.cached_blocks_this_step.add(cow_block.block_hash)
++                        self.block_pool.unfilled_block_ids.add(cow_block.block_id)
+                 else:
+                     self._apply_cow(request_id, block_idx, source_block, cow_block)
+                     returned_blocks = [cow_block] + returned_blocks
+@@ -2610,7 +2642,6 @@ class MambaManager(SingleTypeKVCacheManager):
+ 
+     def _record_cached_boundary(self, request_id: str, block: KVCacheBlock) -> None:
+         assert block.block_hash is not None and block.block_hash_num_tokens is not None
+-        self.cached_blocks_this_step.add(block.block_hash)
+         self._record_tip(request_id, block)
+         self._pending_boundary_state_offloads.append(
+             (request_id, self.kv_cache_group_id, block, block.block_hash_num_tokens)
+@@ -2633,9 +2664,7 @@ class MambaManager(SingleTypeKVCacheManager):
+         )
+         num_cached_blocks_after = self.num_cached_block.get(request.request_id, 0)
+         if self.prefix_caching:
+-            partial_hash = self._cache_partial_tail_block(request, num_tokens)
+-            if partial_hash is not None:
+-                self.cached_blocks_this_step.add(partial_hash)
++            self._cache_partial_tail_block(request, num_tokens)
+         if num_cached_blocks_after > num_cached_blocks_before:
+             blocks = self.req_to_blocks[request.request_id]
+             for idx in range(num_cached_blocks_before, num_cached_blocks_after):
+@@ -2648,8 +2677,6 @@ class MambaManager(SingleTypeKVCacheManager):
+                     continue
+                 if self.prefix_caching:
+                     self._record_cached_boundary(request.request_id, block)
+-                else:
+-                    self.cached_blocks_this_step.add(block.block_hash)
+ 
+     def _decode_resume_block_idx(
+         self, request_id: str, processed_tokens: int, num_prompt_tokens: int
+@@ -2769,7 +2796,6 @@ class MambaManager(SingleTypeKVCacheManager):
+             self._req_tip.clear()
+ 
+     def new_step_starts(self) -> None:
+-        self.cached_blocks_this_step.clear()
+         if self._pending_prefill_checkpoints:
+             self.block_pool.free_blocks(
+                 [blk for _, blk in self._pending_prefill_checkpoints.values()]

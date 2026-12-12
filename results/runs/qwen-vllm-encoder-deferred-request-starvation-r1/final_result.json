@@ -1,0 +1,1 @@
+{"task":"vllm-encoder-deferred-request-starvation","run":"qwen-vllm-encoder-deferred-request-starvation-r1","exit_code":0,"reward":1,"summary":"24 passed in 152.94s (0:02:32)"}

@@ -1,0 +1,181 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+FFF.............                                                         [100%]
+=================================== FAILURES ===================================
+__ test_random_event_sequences_decide_like_the_starting_code[full_attention] ___
+
+spec = None, num_spec_tokens = None
+
+    @pytest.mark.parametrize(
+        "spec,num_spec_tokens",
+        [
+            (None, None),
+            (None, 2),
+            (sliding_window_spec(sliding_window=64), None),
+        ],
+        ids=["full_attention", "full_attention_spec_decode", "sliding_window"],
+    )
+    def test_random_event_sequences_decide_like_the_starting_code(spec, num_spec_tokens):
+        seen = set()
+        for seed in range(12):
+            expected, events = _run_random_events(
+                BaselineScheduler, spec, num_spec_tokens, seed
+            )
+            actual, _ = _run_random_events(Scheduler, spec, num_spec_tokens, seed)
+            for step, (a, e) in enumerate(zip(actual, expected, strict=True)):
+>               assert a == e, (
+                    f"seed {seed}: first difference from the starting code at "
+                    f"half-step {step}"
+                )
+E               AssertionError: seed 0: first difference from the starting code at half-step 16
+E               assert ([('0.2', 1),..., 0.650793651) == ([('0.2', 1),..., 0.698412698)
+E                 
+E                 At index 1 diff: [('0.0', 'WAITING', 0), ('0.2', 'RUNNING', 266), ('0.3', 'RUNNING', 171), ('0.4', 'RUNNING', 199), ('0.5', 'WAITING', 0), ('2.0', 'WAITING', 0), ('2.1', 'WAITING', 0), ('3.0', 'WAITING', 0), ('3.1', 'WAITING', 0), ('3.2', 'WAITING', 0), ('3.3', 'WAITING', 0), ('3.4', 'WAITING', 0), ('3.5', 'WAITING', 0), ('4.0', 'WAITING', 0), ('4.1', 'WAITING', 0), ('4.2', 'WAITING', 0), ('4.3', 'WAITING', 0), ('4.5', 'WAITING', 0), ('7.0', 'WAITING', 0), ('7.1', 'WAITING', 0), ('8.0', 'WAITING', 0), ('8.1', 'WAITING', 0), ('8.2', 'WAITING', 0), ('8.3', 'WAITING', 0), ...
+E                 
+E                 ...Full output truncated, use '-vv' to show
+
+test_parked_load_admission.py:140: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:677 Failed to import from vllm._C: ModuleNotFoundError("No module named 'vllm._C'")
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (16 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (160 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 2 request(s) rescheduled (144 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (32 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (64 tokens affected).
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (80 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 2 request(s) rescheduled (240 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (32 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (16 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (128 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (144 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (96 tokens affected).
+_ test_random_event_sequences_decide_like_the_starting_code[full_attention_spec_decode] _
+
+spec = None, num_spec_tokens = 2
+
+    @pytest.mark.parametrize(
+        "spec,num_spec_tokens",
+        [
+            (None, None),
+            (None, 2),
+            (sliding_window_spec(sliding_window=64), None),
+        ],
+        ids=["full_attention", "full_attention_spec_decode", "sliding_window"],
+    )
+    def test_random_event_sequences_decide_like_the_starting_code(spec, num_spec_tokens):
+        seen = set()
+        for seed in range(12):
+            expected, events = _run_random_events(
+                BaselineScheduler, spec, num_spec_tokens, seed
+            )
+            actual, _ = _run_random_events(Scheduler, spec, num_spec_tokens, seed)
+            for step, (a, e) in enumerate(zip(actual, expected, strict=True)):
+>               assert a == e, (
+                    f"seed {seed}: first difference from the starting code at "
+                    f"half-step {step}"
+                )
+E               AssertionError: seed 0: first difference from the starting code at half-step 16
+E               assert ([('0.2', 1),..., 0.650793651) == ([('0.2', 1),..., 0.698412698)
+E                 
+E                 At index 1 diff: [('0.0', 'WAITING', 0), ('0.2', 'RUNNING', 266), ('0.3', 'RUNNING', 171), ('0.4', 'RUNNING', 199), ('0.5', 'WAITING', 0), ('2.0', 'WAITING', 0), ('2.1', 'WAITING', 0), ('3.0', 'WAITING', 0), ('3.1', 'WAITING', 0), ('3.2', 'WAITING', 0), ('3.3', 'WAITING', 0), ('3.4', 'WAITING', 0), ('3.5', 'WAITING', 0), ('4.0', 'WAITING', 0), ('4.1', 'WAITING', 0), ('4.2', 'WAITING', 0), ('4.3', 'WAITING', 0), ('4.5', 'WAITING', 0), ('7.0', 'WAITING', 0), ('7.1', 'WAITING', 0), ('8.0', 'WAITING', 0), ('8.1', 'WAITING', 0), ('8.2', 'WAITING', 0), ('8.3', 'WAITING', 0), ...
+E                 
+E                 ...Full output truncated, use '-vv' to show
+
+test_parked_load_admission.py:140: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (16 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (160 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 2 request(s) rescheduled (144 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (32 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (64 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (64 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (80 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (16 tokens affected).
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (80 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 2 request(s) rescheduled (240 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (32 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (16 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (128 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (144 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (96 tokens affected).
+__ test_random_event_sequences_decide_like_the_starting_code[sliding_window] ___
+
+spec = SlidingWindowSpec(block_size=16, dcp_sharded=True, block_stride_alignment=None, is_draft=False, max_tp_shards=None, nu...e, state_content_bytes=None, kv_head_major_slots=False, tokens_per_state=1, sliding_window=64, extra_retained_tokens=0)
+num_spec_tokens = None
+
+    @pytest.mark.parametrize(
+        "spec,num_spec_tokens",
+        [
+            (None, None),
+            (None, 2),
+            (sliding_window_spec(sliding_window=64), None),
+        ],
+        ids=["full_attention", "full_attention_spec_decode", "sliding_window"],
+    )
+    def test_random_event_sequences_decide_like_the_starting_code(spec, num_spec_tokens):
+        seen = set()
+        for seed in range(12):
+            expected, events = _run_random_events(
+                BaselineScheduler, spec, num_spec_tokens, seed
+            )
+            actual, _ = _run_random_events(Scheduler, spec, num_spec_tokens, seed)
+            for step, (a, e) in enumerate(zip(actual, expected, strict=True)):
+>               assert a == e, (
+                    f"seed {seed}: first difference from the starting code at "
+                    f"half-step {step}"
+                )
+E               AssertionError: seed 0: first difference from the starting code at half-step 2
+E               assert ([('0.2', 136..., 0.603174603) == ([('0.2', 136..., 0.619047619)
+E                 
+E                 At index 1 diff: [('0.0', 'WAITING_FOR_REMOTE_KVS', 128), ('0.1', 'WAITING_FOR_REMOTE_KVS', 144), ('0.2', 'RUNNING', 264), ('0.3', 'WAITING_FOR_REMOTE_KVS', 144), ('0.4', 'RUNNING', 199), ('0.5', 'WAITING', 0)] != [('0.0', 'WAITING_FOR_REMOTE_KVS', 128), ('0.1', 'WAITING_FOR_REMOTE_KVS', 144), ('0.2', 'RUNNING', 264), ('0.3', 'WAITING_FOR_REMOTE_KVS', 144), ('0.4', 'RUNNING', 199), ('0.5', 'WAITING_FOR_REMOTE_KVS', 16)]
+E                 Use -v to get more diff
+
+test_parked_load_admission.py:140: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (16 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (48 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (16 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (16 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (16 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (48 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (32 tokens affected).
+WARNING  hidden_check_baseline_scheduler:baseline_scheduler.py:3937 Recovered from KV load failure: 1 request(s) rescheduled (32 tokens affected).
+WARNING  vllm.platforms.cpu:cpu.py:313 CPU backend prefers block_size is multiples of 32, otherwise the performance is not optimized.
+WARNING  vllm.platforms.cpu:cpu.py:334 Reset SSM cache type to float32 for accelerated GDN mamba backend 'none'.
+WARNING  vllm.config.vllm:vllm.py:2405 Turning off hybrid kv cache manager because `--kv-transfer-config` selects a KV connector that does not support it. Impact: hybrid SSM models (e.g. Jamba, Bamba) require HMA and will fail at startup without it; models with sliding window attention will run with reduced performance. To add HMA support to a KV connector, subclass `SupportsHMA` defined in kv_connector/v1/base.py (for MultiConnector, all child connectors must support HMA).
+WARNING  vllm.distributed.kv_transfer.kv_connector.v1.base:base.py:227 Initializing KVConnectorBase_V1. This API is experimental and subject to change in the future as we iterate the design.
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (16 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (32 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (48 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (16 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (16 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (16 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (32 tokens affected).
+WARNING  vllm.v1.core.sched.scheduler:scheduler.py:4008 Recovered from KV load failure: 1 request(s) rescheduled (32 tokens affected).
+=========================== short test summary info ============================
+FAILED test_parked_load_admission.py::test_random_event_sequences_decide_like_the_starting_code[full_attention]
+FAILED test_parked_load_admission.py::test_random_event_sequences_decide_like_the_starting_code[full_attention_spec_decode]
+FAILED test_parked_load_admission.py::test_random_event_sequences_decide_like_the_starting_code[sliding_window]
+3 failed, 13 passed in 97.07s (0:01:37)

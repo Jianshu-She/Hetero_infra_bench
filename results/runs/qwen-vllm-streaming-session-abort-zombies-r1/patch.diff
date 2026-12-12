@@ -1,0 +1,229 @@
+diff --git a/vllm/v1/engine/async_llm.py b/vllm/v1/engine/async_llm.py
+index f2142af..7f310e7 100644
+--- a/vllm/v1/engine/async_llm.py
++++ b/vllm/v1/engine/async_llm.py
+@@ -628,6 +628,20 @@ class AsyncLLM(EngineClient):
+             any_added = False
+             try:
+                 async for input_chunk in input_stream:
++                    if any_added and not self.output_processor.has_request(
++                        internal_req_id
++                    ):
++                        # The session was ended (aborted or engine failure)
++                        # while input chunks were in flight. Stop feeding it
++                        # and make sure the engine has no leftover session.
++                        await input_stream.aclose()
++                        try:
++                            await self.engine_core.abort_requests_async(
++                                [internal_req_id]
++                            )
++                        except Exception:
++                            pass
++                        break
+                     sp = input_chunk.sampling_params
+                     if sp:
+                         self._validate_streaming_input_sampling_params(sp)
+@@ -662,9 +676,26 @@ class AsyncLLM(EngineClient):
+                 queue._input_stream_task = None
+                 if not cancelled:
+                     if any_added:
+-                        # Send empty final request to indicate that inputs have
+-                        # finished. Don't send if cancelled (session was aborted).
+-                        await self._add_request(final_req, None, None, 0, queue)
++                        # Send empty final request to indicate that inputs
++                        # have finished. Don't send if cancelled (session
++                        # was aborted) or if the session was already ended:
++                        # a final request for an unknown id would start a
++                        # new plain request in the engine.
++                        if self.output_processor.has_request(internal_req_id):
++                            await self._add_request(final_req, None, None, 0, queue)
++                        if not self.output_processor.has_request(
++                            internal_req_id
++                        ):
++                            # The session was ended while inputs were in
++                            # flight (abort, engine failure, or the final
++                            # request was accepted for a session the engine
++                            # already finished). Abort so any session
++                            # restarted by an in-flight request is removed
++                            # and the engine-core client can drop its
++                            # routing for this id.
++                            await self.engine_core.abort_requests_async(
++                                [internal_req_id]
++                            )
+                     elif not errored:
+                         queue.put(STREAM_FINISHED)
+ 
+diff --git a/vllm/v1/engine/core_client.py b/vllm/v1/engine/core_client.py
+index dccc8cb..058a0dd 100644
+--- a/vllm/v1/engine/core_client.py
++++ b/vllm/v1/engine/core_client.py
+@@ -1619,6 +1619,16 @@ class DPLBAsyncMPClient(DPAsyncMPClient):
+         # To route aborts to the correct engine.
+         self.reqs_in_flight: dict[str, EngineIdentity] = {}
+ 
++        # Streaming-input session ids. An in-flight input chunk may reach
++        # the engine after the session's finish report, restarting a
++        # zombie session on the same engine; the mapping must survive the
++        # finish report so that chunk and the follow-up abort (the only
++        # thing that removes the zombie) still route there.
++        self.streaming_input_reqs: set[str] = set()
++        # Subset of the above whose engine hold is still counted in
++        # engine_inflight; the finish report or an abort settles each.
++        self.streaming_input_inflight: set[str] = set()
++
+         # Exact per-engine count of this client's unfinished requests.
+         self.engine_inflight: Counter[EngineIdentity] = Counter()
+ 
+@@ -1694,6 +1704,11 @@ class DPLBAsyncMPClient(DPAsyncMPClient):
+         # Record which engine is chosen for this request, to handle aborts.
+         self.reqs_in_flight[request.request_id] = chosen_engine
+         self.engine_inflight[chosen_engine] += 1
++        if request.resumable:
++            # Streaming-input session chunk: remember the session so its
++            # mapping survives the finish report (see __init__).
++            self.streaming_input_reqs.add(request.request_id)
++            self.streaming_input_inflight.add(request.request_id)
+         return chosen_engine
+ 
+     async def call_utility_async(self, method: str, *args) -> Any:
+@@ -1706,8 +1721,17 @@ class DPLBAsyncMPClient(DPAsyncMPClient):
+     ):
+         if outputs.finished_requests and self.reqs_in_flight:
+             for req_id in outputs.finished_requests:
+-                if (engine := self.reqs_in_flight.pop(req_id, None)) is not None:
+-                    self.engine_inflight[engine] -= 1
++                if (engine := self.reqs_in_flight.get(req_id)) is None:
++                    continue
++                if req_id in self.streaming_input_inflight:
++                    # The streaming-input session ended on its engine. Keep
++                    # the mapping so an in-flight input chunk keeps its
++                    # affinity and the follow-up abort still reaches this
++                    # engine; sending that abort drops the mapping.
++                    self.streaming_input_inflight.discard(req_id)
++                else:
++                    del self.reqs_in_flight[req_id]
++                self.engine_inflight[engine] -= 1
+ 
+     @staticmethod
+     async def eep_process_engine_core_notification(
+@@ -1762,16 +1786,37 @@ class DPLBAsyncMPClient(DPAsyncMPClient):
+         if len(request_ids) == 1:
+             # Fast-path common case.
+             if engine := self.reqs_in_flight.get(request_ids[0]):
++                self._release_streaming_input_req(request_ids[0])
+                 await self._abort_requests(request_ids, engine)
+             return
+ 
+         by_engine = defaultdict[EngineIdentity, list[str]](list)
+         for req_id in request_ids:
+             if engine := self.reqs_in_flight.get(req_id):
++                self._release_streaming_input_req(req_id)
+                 by_engine[engine].append(req_id)
+         for engine, req_ids in by_engine.items():
+             await self._abort_requests(req_ids, engine)
+ 
++    def _release_streaming_input_req(self, req_id: str) -> None:
++        """Drop routing for an aborted streaming-input session.
++
++        The session's mapping outlives its finish report so in-flight
++        input chunks and the follow-up abort reach its engine; once an
++        abort is being sent, drop the mapping here. If the finish report
++        has not settled the engine's hold on the id yet, account for it
++        now. Ordinary requests are left alone: their finish report drops
++        the mapping and decrements the counter.
++        """
++        if req_id not in self.streaming_input_reqs:
++            return
++        self.streaming_input_reqs.discard(req_id)
++        settled = req_id not in self.streaming_input_inflight
++        self.streaming_input_inflight.discard(req_id)
++        engine = self.reqs_in_flight.pop(req_id, None)
++        if engine is not None and not settled:
++            self.engine_inflight[engine] -= 1
++
+     async def _abort_requests(
+         self, request_ids: list[str], engine: EngineIdentity
+     ) -> None:
+diff --git a/vllm/v1/engine/output_processor.py b/vllm/v1/engine/output_processor.py
+index eb499f6..75a16af 100644
+--- a/vllm/v1/engine/output_processor.py
++++ b/vllm/v1/engine/output_processor.py
+@@ -200,6 +200,11 @@ class RequestState:
+ 
+         # Streaming input queue
+         self.streaming_input = stream_input
++        # Whether this state belongs to a streaming-input session. Unlike
++        # streaming_input (which flips to False once the final input chunk
++        # is applied), this stays set for the whole session so session
++        # teardown can always be recognized.
++        self.stream_input = stream_input
+         self.input_chunk_queue: deque[StreamingUpdate] | None = (
+             deque() if stream_input else None
+         )
+@@ -501,6 +506,13 @@ class RequestState:
+         return PoolingOutput(data=pooling_output)
+ 
+ 
++# Finish reasons that end a streaming-input session. While a session is
++# open, each input chunk reports its own finish reason (stop, length, ...)
++# and the request keeps waiting for the next chunk. Only an engine-reported
++# abort or error means the engine itself ended the session.
++_STREAMING_SESSION_END_REASONS = (FinishReason.ABORT, FinishReason.ERROR)
++
++
+ class OutputProcessor:
+     """Process EngineCoreOutputs into RequestOutputs."""
+ 
+@@ -784,6 +796,16 @@ class OutputProcessor:
+                 # if required.
+                 req_state.logprobs_processor.update_from_output(engine_core_output)
+ 
++            # A streaming-input session is ended by the engine when it
++            # reports a terminal reason; other finish reasons only end the
++            # current input chunk, with the session staying open.
++            streaming_input = req_state.streaming_input
++            session_ended_by_engine = (
++                streaming_input
++                and engine_core_output.finish_reason
++                in _STREAMING_SESSION_END_REASONS
++            )
++
+             # 4) Create and handle RequestOutput objects.
+             if request_output := req_state.make_request_output(
+                 new_token_ids,
+@@ -794,7 +816,7 @@ class OutputProcessor:
+                 ec_transfer_params,
+                 error=request_error,
+             ):
+-                if req_state.streaming_input:
++                if streaming_input and not session_ended_by_engine:
+                     request_output.finished = False
+ 
+                 if req_state.queue is not None:
+@@ -806,7 +828,7 @@ class OutputProcessor:
+ 
+             # Free completed requests.
+             if finish_reason is not None:
+-                if req_state.streaming_input:
++                if streaming_input and not session_ended_by_engine:
+                     if req_state.input_chunk_queue:
+                         update = req_state.input_chunk_queue.popleft()
+                         req_state.apply_streaming_update(update)
+@@ -814,9 +836,14 @@ class OutputProcessor:
+                         req_state.input_chunk_queue = None
+                 else:
+                     self._finish_request(req_state)
+-                    if not engine_core_output.finished:
+-                        # If req not finished in EngineCore, but Detokenizer
+-                        # detected stop string, abort needed in EngineCore.
++                    if req_state.stream_input or not engine_core_output.finished:
++                        # A streaming-input session's engine hold must be
++                        # settled explicitly: an in-flight input chunk may
++                        # have restarted the session on the engine (removed
++                        # only by this abort), and the engine-core client
++                        # keeps the session's routing until the abort. For
++                        # an ordinary request, abort when the Detokenizer
++                        # detected a stop string the EngineCore missed.
+                         reqs_to_abort.append(req_id)
+ 
+                     # Track per-request stats

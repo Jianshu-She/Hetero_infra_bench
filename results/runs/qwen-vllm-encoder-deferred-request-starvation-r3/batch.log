@@ -1,0 +1,17 @@
+[INFO] Extracting squashfs filesystem...
+Parallel unsquashfs: Using 128 processors
+93861 inodes (159055 blocks) to write
+
+
+created 91918 files
+created 9199 directories
+created 1941 symlinks
+created 0 devices
+created 0 fifos
+created 0 sockets
+0
+1
+workspace ready: /home/user/infra-bench/.run/runs/qwen-vllm-encoder-deferred-request-starvation-r3/workspace
+agent exit code: 0  events: 634
+patch: /home/user/infra-bench/.run/runs/qwen-vllm-encoder-deferred-request-starvation-r3/patch.diff (142 lines)
+diff --git a/vllm/v1/core/sched/scheduler.py b/vllm/v1/core/sched/scheduler.py

@@ -1,0 +1,75 @@
+diff --git a/python/sglang/srt/managers/schedule_policy.py b/python/sglang/srt/managers/schedule_policy.py
+index d2af2ad..d8d6edf 100644
+--- a/python/sglang/srt/managers/schedule_policy.py
++++ b/python/sglang/srt/managers/schedule_policy.py
+@@ -542,11 +542,36 @@ class SchedulePolicy:
+         temporary_deprioritized: Set[int] = set()
+         self.waiting_queue_radix_tree.reset()
+ 
++        # Match the real cache in queue order, so the match (and the node
++        # splits it performs) is independent of the grouping order below.
++        prefix_ids = []
+         for r in waiting_queue:
+-            prefix_ids = r.origin_input_ids + r.output_ids
++            ids = r.origin_input_ids + r.output_ids
++            match_kv_cache(r, self.tree_cache, ids)
++            prefix_ids.append(ids)
++
++        # The first request of a group inserted into the scratch tree is the
++        # one that goes ahead; the rest of the group are held. Under
++        # shortest-prefill-first that must be the group's least uncached
++        # prefill work (the earlier waiting-queue position wins a tie), so
++        # iterate in that order; every other policy keeps the waiting-queue
++        # order, so its leader is still the group's first arrival.
++        if policy == CacheAwarePolicy.SHORTEST_PREFILL_FIRST:
++            match_order = sorted(
++                range(len(waiting_queue)),
++                key=lambda i: (
++                    self._shortest_prefill_work(waiting_queue[i]),
++                    i,
++                ),
++            )
++        else:
++            match_order = range(len(waiting_queue))
++
++        for i in match_order:
++            r = waiting_queue[i]
++            ids = prefix_ids[i]
+             extra_key = r.extra_key
+             cache_salt = r.cache_salt
+-            match_result = match_kv_cache(r, self.tree_cache, prefix_ids)
+ 
+             # NOTE(sang): This logic is for in-batch prefix caching;
+             # If there are more than 1 request that have small matching prefix from
+@@ -556,10 +581,16 @@ class SchedulePolicy:
+             # threshold means we cannot use in-batch prefix caching for short prefixes.
+             # It is kind of common when the engine is long running (e.g., imagine the prefix "the").
+             if r.prefix_len <= IN_BATCH_PREFIX_CACHING_CHECK_THRESHOLD:
++                # Only the first DEPRIORITIZE_THRESHOLD tokens can decide whether
++                # two requests share a prefix, so the scratch tree stores no more;
++                # keeping the whole prompt would grow it with prompt length.
++                shared_ids = ids[
++                    : max(0, IN_BATCH_PREFIX_CACHING_DEPRIORITIZE_THRESHOLD)
++                ]
+                 match_result = self.waiting_queue_radix_tree.match_prefix(
+                     MatchPrefixParams(
+                         key=RadixKey(
+-                            token_ids=prefix_ids,
++                            token_ids=shared_ids,
+                             extra_key=extra_key,
+                             cache_salt=cache_salt,
+                         )
+@@ -579,11 +610,11 @@ class SchedulePolicy:
+                     self.waiting_queue_radix_tree.insert(
+                         InsertParams(
+                             key=RadixKey(
+-                                token_ids=prefix_ids,
++                                token_ids=shared_ids,
+                                 extra_key=extra_key,
+                                 cache_salt=cache_salt,
+                             ),
+-                            value=torch.empty(len(prefix_ids), dtype=torch.bool),
++                            value=torch.empty(len(shared_ids), dtype=torch.bool),
+                         )
+                     )
+         return temporary_deprioritized

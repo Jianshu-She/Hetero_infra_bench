@@ -1,0 +1,858 @@
+diff --git a/python/sglang/srt/managers/io_struct.py b/python/sglang/srt/managers/io_struct.py
+index a8469b6..5b75182 100644
+--- a/python/sglang/srt/managers/io_struct.py
++++ b/python/sglang/srt/managers/io_struct.py
+@@ -2647,6 +2647,11 @@ class AbortReq(BaseReq, kw_only=True):
+     abort_message: Optional[str] = None
+     weight_versions: Optional[WeightVersionSpans] = None
+     prefill_weight_versions: Optional[WeightVersionSpans] = None
++    # Set by a multi-tokenizer worker that does not hold `rid` (the request
++    # has not reached it yet). The router forwards the abort now and re-sends
++    # it right after the request when the request later arrives; the flag is
++    # ignored elsewhere. Kept last so older peers still decode this message.
++    worker_does_not_hold_rid: bool = False
+ 
+     def __post_init__(self):
+         # FIXME: This is a hack to keep the same with the old code
+diff --git a/python/sglang/srt/managers/multi_tokenizer_mixin.py b/python/sglang/srt/managers/multi_tokenizer_mixin.py
+index f1e743d..a7e8dc0 100644
+--- a/python/sglang/srt/managers/multi_tokenizer_mixin.py
++++ b/python/sglang/srt/managers/multi_tokenizer_mixin.py
+@@ -27,6 +27,7 @@ import pickle
+ import signal
+ import sys
+ import threading
++import time
+ import traceback
+ import zlib
+ from functools import lru_cache
+@@ -42,6 +43,7 @@ import zmq.asyncio
+ from sglang.srt.environ import envs
+ from sglang.srt.managers.disagg_service import start_disagg_service
+ from sglang.srt.managers.io_struct import (
++    AbortReq,
+     BaseBatchReq,
+     BaseReq,
+     BatchEmbeddingOutput,
+@@ -59,6 +61,7 @@ from sglang.srt.managers.io_struct import (
+     row_output_ids,
+     sock_recv,
+     sock_send,
++    tokenized_requests,
+     unwrap_from_pickle,
+     wrap_as_pickle,
+ )
+@@ -85,6 +88,10 @@ if TYPE_CHECKING:
+ 
+ logger = logging.getLogger(__name__)
+ 
++# How long an early abort (one that overtook its request) is kept waiting for
++# the request to arrive. Measured worker-to-router gaps stay far below this.
++EARLY_ABORT_TTL_SECONDS = 60.0
++
+ _cached_output_fields = lru_cache(maxsize=None)(msgspec.structs.fields)
+ 
+ 
+@@ -462,6 +469,13 @@ class MultiTokenizerRouter:
+ 
+         # Worker IPC names for pause/continue broadcasting
+         self.all_worker_ipcs: set[str] = set()
++        # Aborts that overtook their request: a worker that does not hold the
++        # rid flags its AbortReq (worker_does_not_hold_rid), which is forwarded
++        # to the scheduler but dropped there as an unknown rid. Remember the
++        # rid until the request itself (or any output of it) arrives, then
++        # send the abort right after the request. Expiry keeps the map bounded
++        # when the request never arrives at all.
++        self.early_abort_rids: Dict[str, float] = {}  # rid -> monotonic expiry
+         # Shared socket mapping (both coroutines run on self._loop, so safe)
+         self.socket_mapping = SocketMapping()
+ 
+@@ -477,6 +491,21 @@ class MultiTokenizerRouter:
+         except zmq.Again:
+             logger.warning(f"No scheduler is connected; dropped {type(obj).__name__}.")
+ 
++    def _remember_early_abort(self, rid: str) -> None:
++        """Remember a flagged abort for a rid no worker holds yet.
++
++        Multiple early aborts for one rid count as one; a newer one only
++        refreshes the expiry.
++        """
++        self.early_abort_rids[rid] = time.monotonic() + EARLY_ABORT_TTL_SECONDS
++
++    def _sweep_early_aborts(self) -> None:
++        """Drop early aborts whose TTL elapsed without matching traffic."""
++        now = time.monotonic()
++        for rid, expiry in list(self.early_abort_rids.items()):
++            if expiry <= now:
++                del self.early_abort_rids[rid]
++
+     def _run_loop(self):
+         self._loop.run_forever()
+ 
+@@ -498,6 +527,7 @@ class MultiTokenizerRouter:
+         """Forward path: workers → scheduler, with pause/continue broadcast."""
+         while True:
+             recv_obj = await async_sock_recv(self.receive_from_worker)
++            self._sweep_early_aborts()
+ 
+             if isinstance(recv_obj, TokenizerWorkerRegistrationReq):
+                 if recv_obj.worker_ipc_name not in self.all_worker_ipcs:
+@@ -525,6 +555,17 @@ class MultiTokenizerRouter:
+                     await async_sock_send(self.send_to_scheduler, recv_obj)
+                 continue
+ 
++            if (
++                isinstance(recv_obj, AbortReq)
++                and recv_obj.worker_does_not_hold_rid
++                and not recv_obj.abort_all
++                and recv_obj.rid
++            ):
++                # The sending worker does not hold the rid, so the request has
++                # not reached the scheduler: the forwarded abort is dropped
++                # there. Remember it and re-send it with the request.
++                self._remember_early_abort(recv_obj.rid)
++
+             forwarded = False
+ 
+             def mark_forwarded():
+@@ -540,6 +581,19 @@ class MultiTokenizerRouter:
+                     if not forwarded:
+                         discard_shm_features(recv_obj)
+ 
++            if forwarded:
++                # Re-send the early aborts the message's requests overtook: the
++                # scheduler only applies an abort to a rid it already has, so
++                # each abort goes to the scheduler right after its request, on
++                # this same socket and in that order.
++                for tokenized in tokenized_requests(recv_obj):
++                    rid = tokenized.rid
++                    if rid is not None and self.early_abort_rids.pop(rid, None) is not None:
++                        await await_zmq_send(
++                            sock_send(self.send_to_scheduler, AbortReq(rid=rid)),
++                            lambda: None,
++                        )
++
+     async def handle_loop(self):
+         """Backward path: detokenizer → route results to correct worker."""
+         while True:
+@@ -549,11 +603,20 @@ class MultiTokenizerRouter:
+     async def _distribute_result_to_workers(self, recv_obj):
+         if isinstance(recv_obj, BaseReq):
+             ipc_names = [recv_obj.http_worker_ipc]
++            rids = [recv_obj.rid]
+         elif isinstance(recv_obj, BaseBatchReq):
+             ipc_names = recv_obj.http_worker_ipcs
++            rids = recv_obj.rids
+         else:
+             raise ValueError(f"Unknown recv_obj type: {type(recv_obj)}")
+ 
++        # Any output of a rid proves the scheduler already ran the request, so
++        # a remembered early abort for it can no longer apply: forget it, so a
++        # later reuse of the rid runs normally.
++        for rid in rids or []:
++            if rid is not None:
++                self.early_abort_rids.pop(rid, None)
++
+         for i, ipc_name in enumerate(ipc_names):
+             new_recv_obj = _handle_output_by_index(recv_obj, i)
+             self.socket_mapping.send_output(ipc_name, new_recv_obj)
+diff --git a/python/sglang/srt/managers/tokenizer_manager.py b/python/sglang/srt/managers/tokenizer_manager.py
+index 111844c..a157bca 100644
+--- a/python/sglang/srt/managers/tokenizer_manager.py
++++ b/python/sglang/srt/managers/tokenizer_manager.py
+@@ -269,6 +269,11 @@ _REQUEST_STATE_WAIT_TIMEOUT = envs.SGLANG_REQUEST_STATE_WAIT_TIMEOUT.get()
+ 
+ logger = logging.getLogger(__name__)
+ 
++# How long an abort for a rid this worker has not received yet is kept
++# waiting for the request to arrive (it cannot be sent to the scheduler
++# before the request is). Measured abort-to-request gaps stay far below this.
++EARLY_ABORT_TTL_SECONDS = 60.0
++
+ # Poll interval while a staged grow waits out the previous stage's warmup window.
+ _ELASTIC_STAGE_RETRY_S = 2.0
+ # Budget for a grow below launch width to learn its joiner's width (joiner cold start).
+@@ -948,6 +953,11 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+         self.asyncio_tasks = set()
+         # Keep pending LoRA release tasks alive.
+         self._lora_release_tasks = set()
++        # Aborts that overtook their request: the rid was not recorded when
++        # abort_request ran, so the scheduler could not apply the abort. Apply
++        # it when generate_request later accepts the rid. The expiry keeps the
++        # map bounded when the request never arrives at all.
++        self.early_abort_rids: Dict[str, float] = {}  # rid -> monotonic expiry
+ 
+         # Health check
+         self.server_status = ServerStatus.Starting
+@@ -1209,6 +1219,16 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+             rid: self.rid_to_state[rid]
+             for rid in ([obj.rid] if obj.is_single else obj.rid)
+         }
++        # An abort may have arrived for a rid before this request was recorded,
++        # when neither the scheduler nor this worker could apply it. Apply it
++        # now: the pre-dispatch abort path then finishes the request as
++        # aborted without sending it to the scheduler.
++        self._sweep_early_aborts()
++        early_aborts = self._early_aborts()
++        if early_aborts:
++            for rid, state in request_states.items():
++                if early_aborts.pop(rid, None) is not None:
++                    state.abort_sent = True
+         for state in request_states.values():
+             state.waiting_at_pause_gate = True
+         try:
+@@ -3269,20 +3289,47 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+                 return_exceptions=True,
+             )
+ 
++    def _early_aborts(self) -> Optional[Dict[str, float]]:
++        """The remembered early aborts, or None on a manager built without
++        init_running_status (unit-test stand-ins); None means empty."""
++        return getattr(self, "early_abort_rids", None)
++
++    def _sweep_early_aborts(self) -> None:
++        """Drop remembered early aborts whose TTL elapsed without the
++        request arriving."""
++        early_aborts = self._early_aborts()
++        if not early_aborts:
++            return
++        now = time.monotonic()
++        for rid, expiry in list(early_aborts.items()):
++            if expiry <= now:
++                del early_aborts[rid]
++
+     def abort_request(self, rid: str = "", abort_all: bool = False):
+         # Empty rid would startswith-match every request on the scheduler.
+         if not abort_all and not rid:
+             logger.warning("Ignore abort_request with empty rid and abort_all=False")
+             return
++        self._sweep_early_aborts()
+         state = None if abort_all else self.rid_to_state.get(rid)
++        early = False
+         if not abort_all:
+             if state is not None:
+                 if state.abort_sent:
+                     return
+                 state.abort_sent = True
+-            elif get_serving().tokenizer_worker_num == 1:
+-                return
+-        req = AbortReq(rid=rid, abort_all=abort_all)
++            else:
++                # The request has not reached this worker, so the scheduler has
++                # not seen the rid either and would drop the abort. Remember it
++                # and apply it when the request arrives: locally, in the single
++                # worker case, or by the router re-sending it after the request.
++                early_aborts = self._early_aborts()
++                if early_aborts is not None:
++                    early_aborts[rid] = time.monotonic() + EARLY_ABORT_TTL_SECONDS
++                early = True
++                if get_serving().tokenizer_worker_num == 1:
++                    return
++        req = AbortReq(rid=rid, abort_all=abort_all, worker_does_not_hold_rid=early)
+         try:
+             self._dispatch_to_scheduler(req)
+         except BaseException:
+diff --git a/test/registered/unit/managers/test_multi_tokenizer_mixin.py b/test/registered/unit/managers/test_multi_tokenizer_mixin.py
+index 3882a27..f2c2c1b 100644
+--- a/test/registered/unit/managers/test_multi_tokenizer_mixin.py
++++ b/test/registered/unit/managers/test_multi_tokenizer_mixin.py
+@@ -1,7 +1,10 @@
+ import asyncio
+ import os
+ import pickle
++import shutil
++import tempfile
+ import threading
++import time
+ import unittest
+ from array import array
+ from types import SimpleNamespace
+@@ -17,6 +20,8 @@ from sglang.test.test_utils import CustomTestCase, maybe_stub_sgl_kernel
+ 
+ maybe_stub_sgl_kernel()
+ 
++import zmq  # noqa: E402
++
+ from sglang.srt.beam_search.types import BeamSearchSequence
+ from sglang.srt.environ import envs
+ from sglang.srt.managers import multi_tokenizer_mixin
+@@ -26,9 +31,14 @@ from sglang.srt.managers.io_struct import (
+     BatchEmbeddingOutput,
+     BatchStrOutput,
+     BatchTokenIDOutput,
++    BatchTokenizedGenerateReqInput,
+     BeamSearchOutput,
+     ConfigureLoggingReq,
+     RequestOutputStats,
++    TokenizedGenerateReqInput,
++    TokenizerWorkerRegistrationReq,
++    sock_recv,
++    sock_send,
+ )
+ from sglang.srt.managers.multi_tokenizer_mixin import (
+     MultiDetokenizerRouter,
+@@ -38,8 +48,10 @@ from sglang.srt.managers.multi_tokenizer_mixin import (
+     _handle_output_by_indices,
+     _send_output_to_tokenizer_workers,
+ )
++from sglang.srt.runtime_context import get_context
++from sglang.srt.sampling.sampling_params import SamplingParams
+ 
+-register_cpu_ci(est_time=3, suite="base-a-test-cpu")
++register_cpu_ci(est_time=8, suite="base-a-test-cpu")
+ 
+ 
+ def _request_stats(prompt_tokens, cached_tokens, cached_tokens_details=None):
+@@ -554,5 +566,328 @@ class TestMultiTokenizerMixin(CustomTestCase):
+         self.assertEqual(sent, [("worker-a", ["rid-0", "rid-1"])])
+ 
+ 
++def _early_abort_tokenized(rid, http_worker_ipc="worker-out"):
++    return TokenizedGenerateReqInput(
++        rid=rid,
++        http_worker_ipc=http_worker_ipc,
++        input_text=None,
++        input_ids=array("q", [1, 2, 3]),
++        input_embeds=None,
++        mm_inputs=None,
++        token_type_ids=None,
++        sampling_params=SamplingParams(max_new_tokens=1),
++        return_logprob=False,
++        logprob_start_len=-1,
++        top_logprobs_num=0,
++        token_ids_logprob=None,
++        stream=False,
++    )
++
++
++def _early_abort_batch_str_output(rid, http_worker_ipc):
++    return BatchStrOutput(
++        rids=[rid],
++        http_worker_ipcs=[http_worker_ipc],
++        finished_reasons=[None],
++        output_strs=["x"],
++        output_ids_flat=array("q", [1]),
++        output_ids_offsets=[0, 1],
++        completion_tokens=[1],
++        reasoning_tokens=[0],
++        input_token_logprobs_val=[[]],
++        input_token_logprobs_idx=[[]],
++        output_token_logprobs_val=[[]],
++        output_token_logprobs_idx=[[]],
++        input_top_logprobs_val=[[]],
++        input_top_logprobs_idx=[[]],
++        output_top_logprobs_val=[[]],
++        output_top_logprobs_idx=[[]],
++        input_token_ids_logprobs_val=[[]],
++        input_token_ids_logprobs_idx=[[]],
++        output_token_ids_logprobs_val=[[]],
++        output_token_ids_logprobs_idx=[[]],
++        output_token_entropy_val=[None],
++        output_token_sampling_mask=[None],
++        output_hidden_states=[None],
++        routed_experts=[None],
++        indexer_topk=[None],
++        placeholder_tokens_idx=[None],
++        placeholder_tokens_val=[None],
++    )
++
++
++class _EarlyAbortRouterFixture:
++    """A real MultiTokenizerRouter on real ipc sockets.
++
++    The worker, scheduler, and detokenizer sides are plain sync sockets the
++    tests drive directly, so message order and wire encoding are observed
++    exactly as the scheduler would see them.
++    """
++
++    def __enter__(self):
++        self.tmpdir = tempfile.mkdtemp(prefix="early-abort-")
++        self.override = get_context().override_server_args()
++        self.override.install()
++        self.instance_id = f"early-abort-{os.getpid()}-{time.time_ns()}"
++
++        def ipc(name):
++            return f"ipc://{os.path.join(self.tmpdir, name)}"
++
++        self.port_args = SimpleNamespace(
++            tokenizer_ipc_name=ipc("from-detokenizer"),
++            scheduler_input_ipc_name=ipc("to-scheduler"),
++            tokenizer_worker_ipc_name=ipc("from-worker"),
++            instance_id=self.instance_id,
++        )
++        self.zctx = zmq.Context()
++        self.worker = self.zctx.socket(zmq.PUSH)
++        self.worker.connect(self.port_args.tokenizer_worker_ipc_name)
++        self.sched = self.zctx.socket(zmq.PULL)
++        self.sched.connect(self.port_args.scheduler_input_ipc_name)
++        self.detok = self.zctx.socket(zmq.PUSH)
++        self.detok.connect(self.port_args.tokenizer_ipc_name)
++        self._extra_sockets = []
++        self.pushed_counts = os.path.join(
++            tempfile.gettempdir(), f"{self.instance_id}-pushed"
++        )
++        with patch.multiple(
++            multi_tokenizer_mixin,
++            get_observability=MagicMock(
++                return_value=SimpleNamespace(enable_trace=False)
++            ),
++            zmq_reader_owner=lambda caller: False,
++            start_disagg_service=lambda: None,
++            get_parallel=lambda: SimpleNamespace(num_dp_ranks=1),
++            pushed_counts_path=lambda instance_id: self.pushed_counts,
++        ):
++            self.router = MultiTokenizerRouter(MagicMock(), self.port_args)
++        return self
++
++    def __exit__(self, *exc):
++        router = self.router
++        asyncio.run_coroutine_threadsafe(
++            _cancel_loop_tasks(), router._loop
++        ).result(timeout=5)
++        router._loop.call_soon_threadsafe(router._loop.stop)
++        router._thread.join(timeout=5)
++        # Close the router's own sockets and terminate its contexts: with
++        # open sockets a libzmq context can block in term(). The router's
++        # asyncio context is a local in __init__, reachable through its
++        # sockets' .context.
++        try:
++            rctx = router.recv_from_detokenizer.context
++        except Exception:
++            rctx = None
++        for s in (
++            router.recv_from_detokenizer,
++            router.send_to_scheduler,
++            router.receive_from_worker,
++        ):
++            try:
++                s.close(linger=0)
++            except Exception:
++                pass
++        try:
++            router.socket_mapping.clear_all_sockets()
++            router.socket_mapping._zmq_context.term()
++        except Exception:
++            pass
++        if rctx is not None:
++            try:
++                rctx.term()
++            except Exception:
++                pass
++        for s in (self.worker, self.sched, self.detok, *self._extra_sockets):
++            try:
++                s.close(linger=0)
++            except Exception:
++                pass
++        self.zctx.term()
++        self.override.restore()
++        shutil.rmtree(self.tmpdir, ignore_errors=True)
++        try:
++            os.unlink(self.pushed_counts)
++        except FileNotFoundError:
++            pass
++
++    # -- socket helpers -----------------------------------------------------
++    def send_worker(self, obj):
++        sock_send(self.worker, obj)
++
++    def send_detok(self, obj):
++        sock_send(self.detok, obj)
++
++    def recv_sched(self, timeout=3.0, fail=True):
++        poller = zmq.Poller()
++        poller.register(self.sched, zmq.POLLIN)
++        if not poller.poll(int(timeout * 1000)):
++            if fail:
++                self.fail("timed out waiting for scheduler message")
++            return None
++        return sock_recv(self.sched)
++
++    def track(self, socket):
++        """Register a test-side socket so __exit__ closes it before term()."""
++        self._extra_sockets.append(socket)
++        return socket
++
++
++class TestTokenizerRouterEarlyAbort(CustomTestCase):
++    """The router re-sends an abort that overtook its request.
++
++    A worker that does not hold a rid cannot apply its abort: the scheduler
++    has not seen the rid and would drop it. The worker flags such an abort
++    (AbortReq.worker_does_not_hold_rid) and the router, after forwarding it,
++    re-sends it right after the request when the request later passes.
++    """
++
++    def test_single_request_overtake_resends_abort_after_request(self):
++        with _EarlyAbortRouterFixture() as f:
++            f.send_worker(
++                AbortReq(rid="r1", http_worker_ipc="w1", worker_does_not_hold_rid=True)
++            )
++            # The immediately forwarded abort arrives first...
++            m1 = f.recv_sched()
++            self.assertIsInstance(m1, AbortReq)
++            self.assertEqual(m1.rid, "r1")
++            self.assertTrue(m1.worker_does_not_hold_rid)
++
++            # ...then the tokenized request overtakes it.
++            f.send_worker(_early_abort_tokenized("r1"))
++            m2 = f.recv_sched()
++            self.assertIsInstance(m2, TokenizedGenerateReqInput)
++            self.assertEqual(m2.rid, "r1")
++
++            # The router re-sends the abort right after the request, plain.
++            m3 = f.recv_sched()
++            self.assertIsInstance(m3, AbortReq)
++            self.assertEqual(m3.rid, "r1")
++            self.assertFalse(m3.worker_does_not_hold_rid)
++            self.assertIsNone(f.recv_sched(timeout=0.5, fail=False))
++
++    def test_batch_member_overtake_resends_one_abort(self):
++        """A batch is forwarded unchanged, then one abort per affected member."""
++        with _EarlyAbortRouterFixture() as f:
++            f.send_worker(
++                AbortReq(rid="r2", http_worker_ipc="w1", worker_does_not_hold_rid=True)
++            )
++            f.send_worker(
++                BatchTokenizedGenerateReqInput(
++                    batch=[_early_abort_tokenized("r9"), _early_abort_tokenized("r2")]
++                )
++            )
++            m1 = f.recv_sched()
++            self.assertIsInstance(m1, AbortReq)
++            self.assertEqual(m1.rid, "r2")
++            m2 = f.recv_sched()
++            self.assertIsInstance(m2, BatchTokenizedGenerateReqInput)
++            self.assertEqual([r.rid for r in m2.batch], ["r9", "r2"])
++            m3 = f.recv_sched()
++            self.assertIsInstance(m3, AbortReq)
++            self.assertEqual(m3.rid, "r2")
++            self.assertFalse(m3.worker_does_not_hold_rid)
++            self.assertIsNone(f.recv_sched(timeout=0.5, fail=False))
++
++    def test_aborts_from_owing_worker_not_resent(self):
++        with _EarlyAbortRouterFixture() as f:
++            f.send_worker(AbortReq(rid="r3", http_worker_ipc="w1"))
++            f.send_worker(_early_abort_tokenized("r3"))
++            m1 = f.recv_sched()
++            self.assertIsInstance(m1, AbortReq)
++            self.assertEqual(m1.rid, "r3")
++            m2 = f.recv_sched()
++            self.assertIsInstance(m2, TokenizedGenerateReqInput)
++            self.assertEqual(m2.rid, "r3")
++            # No third message: an unflagged abort is not remembered.
++            self.assertIsNone(f.recv_sched(timeout=0.5, fail=False))
++
++    def test_output_back_forgets_early_abort(self):
++        with _EarlyAbortRouterFixture() as f:
++            worker_out = f"ipc://{os.path.join(f.tmpdir, 'worker-out')}"
++            worker_pull = f.track(f.zctx.socket(zmq.PULL))
++            worker_pull.bind(worker_out)
++            f.send_worker(
++                TokenizerWorkerRegistrationReq(worker_ipc_name=worker_out)
++            )
++            f.send_worker(
++                AbortReq(rid="r4", http_worker_ipc="w1", worker_does_not_hold_rid=True)
++            )
++            m1 = f.recv_sched()
++            self.assertIsInstance(m1, AbortReq)
++            self.assertEqual(m1.rid, "r4")
++            self.assertIn("r4", f.router.early_abort_rids)
++
++            # An output for r4 comes back through the router: it forgets it.
++            f.send_detok(_early_abort_batch_str_output("r4", worker_out))
++            routed = sock_recv(worker_pull)
++            self.assertIsInstance(routed, BatchStrOutput)
++            self.assertEqual(routed.rids, ["r4"])
++            self.assertNotIn("r4", f.router.early_abort_rids)
++
++            # Reusing the rid now runs normally: no follow-up abort.
++            f.send_worker(_early_abort_tokenized("r4"))
++            m2 = f.recv_sched()
++            self.assertIsInstance(m2, TokenizedGenerateReqInput)
++            self.assertEqual(m2.rid, "r4")
++            self.assertIsNone(f.recv_sched(timeout=0.5, fail=False))
++
++    def test_ttl_expiry_forgets(self):
++        with _EarlyAbortRouterFixture() as f:
++            with patch.object(
++                multi_tokenizer_mixin, "EARLY_ABORT_TTL_SECONDS", 0.1
++            ):
++                f.send_worker(
++                    AbortReq(
++                        rid="r5",
++                        http_worker_ipc="w1",
++                        worker_does_not_hold_rid=True,
++                    )
++                )
++                m1 = f.recv_sched()
++                self.assertIsInstance(m1, AbortReq)
++                self.assertEqual(m1.rid, "r5")
++                self.assertIn("r5", f.router.early_abort_rids)
++
++                time.sleep(0.3)
++                # Any later worker message triggers the sweep.
++                f.send_worker(_early_abort_tokenized("r5"))
++                m2 = f.recv_sched()
++                self.assertIsInstance(m2, TokenizedGenerateReqInput)
++                self.assertEqual(m2.rid, "r5")
++                self.assertNotIn("r5", f.router.early_abort_rids)
++                self.assertIsNone(f.recv_sched(timeout=0.5, fail=False))
++
++    def test_multiple_early_aborts_collapse_to_one(self):
++        with _EarlyAbortRouterFixture() as f:
++            for _ in range(2):
++                f.send_worker(
++                    AbortReq(
++                        rid="r6",
++                        http_worker_ipc="w1",
++                        worker_does_not_hold_rid=True,
++                    )
++                )
++            f.send_worker(_early_abort_tokenized("r6"))
++            self.assertIsInstance(f.recv_sched(), AbortReq)
++            self.assertIsInstance(f.recv_sched(), AbortReq)
++            self.assertIsInstance(f.recv_sched(), TokenizedGenerateReqInput)
++            follow = f.recv_sched()
++            self.assertIsInstance(follow, AbortReq)
++            self.assertEqual(follow.rid, "r6")
++            self.assertIsNone(f.recv_sched(timeout=0.5, fail=False))
++
++    def test_abort_all_never_remembered(self):
++        with _EarlyAbortRouterFixture() as f:
++            f.send_worker(AbortReq(abort_all=True, worker_does_not_hold_rid=True))
++            m1 = f.recv_sched()
++            self.assertIsInstance(m1, AbortReq)
++            self.assertTrue(m1.abort_all)
++            f.send_worker(_early_abort_tokenized("r7"))
++            m2 = f.recv_sched()
++            self.assertIsInstance(m2, TokenizedGenerateReqInput)
++            self.assertEqual(f.router.early_abort_rids, {})
++            self.assertIsNone(f.recv_sched(timeout=0.5, fail=False))
++
++
+ if __name__ == "__main__":
+     unittest.main()
+diff --git a/test/registered/unit/managers/test_tokenizer_manager_rid_cleanup.py b/test/registered/unit/managers/test_tokenizer_manager_rid_cleanup.py
+index 459840c..d557610 100644
+--- a/test/registered/unit/managers/test_tokenizer_manager_rid_cleanup.py
++++ b/test/registered/unit/managers/test_tokenizer_manager_rid_cleanup.py
+@@ -76,7 +76,7 @@ from sglang.srt.sampling.sampling_params import SamplingParams  # noqa: E402
+ from sglang.srt.utils.aio_rwlock import RWLock  # noqa: E402
+ from sglang.srt.utils.weight_versions import WeightVersionSpan  # noqa: E402
+ 
+-register_cpu_ci(est_time=3, suite="base-a-test-cpu")
++register_cpu_ci(est_time=5, suite="base-a-test-cpu")
+ 
+ 
+ class TestSamplingParamsTruncation(CustomTestCase):
+@@ -2212,6 +2212,210 @@ class TestAbortBeforeDispatch(CustomTestCase):
+         asyncio.run(drive())
+ 
+ 
++class TestEarlyAbort(CustomTestCase):
++    """An abort that overtakes its request must still apply.
++
++    When abort_request runs before the request is recorded, neither this
++    worker nor the scheduler can apply it (the scheduler drops an AbortReq
++    for a rid it has not received). The manager remembers such an abort and
++    applies it when generate_request later accepts the rid: the single
++    worker finishes the request as aborted locally, and a multi-tokenizer
++    worker flags the abort so the router re-sends it after the request.
++    """
++
++    @staticmethod
++    def _make_tm(case, worker_num=1):
++        """Stand-in manager whose dispatch answers dispatched requests."""
++        tm = _make_tm_for_generate(case)
++        # early_abort_rids is per-object state created there.
++        tm.init_running_status()
++        tm.is_generation = True
++        if worker_num != 1:
++            override = get_context().override_server_args(
++                tokenizer_worker_num=worker_num
++            )
++            override.install()
++            case.addCleanup(override.restore)
++
++        dispatched = []
++        responders = []
++
++        def dispatch(tokenized):
++            if isinstance(tokenized, AbortReq):
++                # abort_request dispatches synchronously, outside any loop.
++                dispatched.append(tokenized)
++                return None
++            dispatched.append(tokenized)
++            future = asyncio.get_running_loop().create_future()
++            requests = getattr(tokenized, "batch", [tokenized])
++
++            async def respond():
++                future.set_result(None)
++                for req in requests:
++                    state = tm.rid_to_state.get(req.rid)
++                    if state is None or state.abort_sent:
++                        continue
++                    await tm._handle_batch_output(_make_batch_str_output(req.rid))
++
++            responders.append(asyncio.create_task(respond()))
++            return future
++
++        tm._dispatch_to_scheduler = Mock(side_effect=dispatch)
++        tm.cuda_vmm_feature_transport = SimpleNamespace(
++            prepare_for_dispatch_async=AsyncMock(return_value=[]),
++            cancel_for_dispatch=Mock(),
++        )
++        tm.positional_embeds_transport = SimpleNamespace(
++            prepare_for_dispatch=Mock(return_value=[]),
++            cancel_for_dispatch=Mock(),
++        )
++
++        def tokenize(req):
++            return TokenizedGenerateReqInput(
++                rid=req.rid,
++                input_text=None,
++                input_ids=array("q", [1, 2, 3]),
++                input_embeds=None,
++                mm_inputs=None,
++                token_type_ids=None,
++                sampling_params=SamplingParams(max_new_tokens=1),
++                return_logprob=False,
++                logprob_start_len=-1,
++                top_logprobs_num=0,
++                token_ids_logprob=None,
++                stream=False,
++                time_stats=tm.rid_to_state[req.rid].time_stats,
++            )
++
++        tm._tokenize_one_request = AsyncMock(side_effect=tokenize)
++        return tm, dispatched, responders
++
++    @staticmethod
++    def _drive(tm, obj, responders):
++        async def drive():
++            gen = tm.generate_request(obj)
++            try:
++                outputs = [out async for out in gen]
++            finally:
++                await gen.aclose()
++            # Finish the reply tasks the dispatch mock started.
++            pending = [t for t in responders if not t.done()]
++            if pending:
++                await asyncio.wait(pending, timeout=2)
++            return outputs
++
++        return asyncio.run(drive())
++
++    @staticmethod
++    def _single_obj(rid):
++        obj = GenerateReqInput(input_ids=[1, 2, 3], rid=rid)
++        obj.normalize_batch_and_arguments()
++        return obj
++
++    def test_single_worker_unheld_abort_finishes_later_request(self):
++        tm, dispatched, responders = self._make_tm(self)
++        tm.abort_request("overtaken")
++        self.assertIn("overtaken", tm.early_abort_rids)
++
++        (out,) = self._drive(tm, self._single_obj("overtaken"), responders)
++
++        self.assertEqual(out["meta_info"]["id"], "overtaken")
++        self.assertEqual(out["meta_info"]["finish_reason"]["type"], "abort")
++        self.assertFalse(dispatched)
++        self.assertFalse(tm.rid_to_state)
++        self.assertNotIn("overtaken", tm.early_abort_rids)
++
++    def test_single_worker_early_abort_applied_once(self):
++        tm, dispatched, responders = self._make_tm(self)
++        tm.abort_request("overtaken")
++
++        (out,) = self._drive(tm, self._single_obj("overtaken"), responders)
++        self.assertEqual(out["meta_info"]["finish_reason"]["type"], "abort")
++
++        # The same rid without a new abort runs normally.
++        (out,) = self._drive(tm, self._single_obj("overtaken"), responders)
++        self.assertNotEqual(out["meta_info"]["finish_reason"]["type"], "abort")
++        self.assertEqual(len(dispatched), 1)
++        self.assertFalse(tm.rid_to_state)
++
++    def test_batch_member_early_abort_finishes_aborted_only(self):
++        """The member is dropped before dispatch; its sibling runs normally."""
++        tm, dispatched, responders = self._make_tm(self)
++        tm.abort_request("overtaken")
++        obj = GenerateReqInput(
++            input_ids=[[1, 2, 3], [4, 5, 6]], rid=["overtaken", "kept"]
++        )
++        obj.normalize_batch_and_arguments()
++        tm._should_use_batch_tokenization = Mock(return_value=True)
++
++        (outputs,) = self._drive(tm, obj, responders)
++
++        by_rid = {out["meta_info"]["id"]: out for out in outputs}
++        self.assertEqual(
++            by_rid["overtaken"]["meta_info"]["finish_reason"]["type"], "abort"
++        )
++        self.assertNotEqual(
++            by_rid["kept"]["meta_info"]["finish_reason"]["type"], "abort"
++        )
++        (packet,) = dispatched
++        self.assertIsInstance(packet, BatchTokenizedGenerateReqInput)
++        self.assertEqual([r.rid for r in packet.batch], ["kept"])
++        self.assertFalse(tm.rid_to_state)
++
++    def test_held_abort_is_not_early(self):
++        """The pre-dispatch path is unchanged: flagged only when unheld."""
++        tm, dispatched, responders = self._make_tm(self, worker_num=2)
++        obj = self._single_obj("held")
++        tm._init_req_state(obj)
++
++        tm.abort_request("held")
++
++        self.assertTrue(tm.rid_to_state["held"].abort_sent)
++        self.assertFalse(tm.early_abort_rids)
++        (req,) = dispatched
++        self.assertIsInstance(req, AbortReq)
++        self.assertEqual(req.rid, "held")
++        self.assertFalse(req.worker_does_not_hold_rid)
++
++    def test_multi_worker_unheld_abort_is_flagged(self):
++        tm, dispatched, responders = self._make_tm(self, worker_num=2)
++
++        tm.abort_request("overtaken")
++
++        self.assertIn("overtaken", tm.early_abort_rids)
++        (req,) = dispatched
++        self.assertIsInstance(req, AbortReq)
++        self.assertEqual(req.rid, "overtaken")
++        self.assertTrue(req.worker_does_not_hold_rid)
++
++    def test_abort_all_and_empty_rid_are_not_remembered(self):
++        tm, dispatched, responders = self._make_tm(self)
++        tm.abort_request("")
++        self.assertFalse(tm.early_abort_rids)
++        tm.abort_request(abort_all=True)
++        self.assertFalse(tm.early_abort_rids)
++        # abort-all still reaches the scheduler, unflagged.
++        (req,) = dispatched
++        self.assertIsInstance(req, AbortReq)
++        self.assertTrue(req.abort_all)
++        self.assertFalse(req.worker_does_not_hold_rid)
++
++    def test_early_abort_expires_before_the_request(self):
++        tm, dispatched, responders = self._make_tm(self)
++        with patch(
++            "sglang.srt.managers.tokenizer_manager.EARLY_ABORT_TTL_SECONDS", 0.1
++        ):
++            tm.abort_request("overtaken")
++            self.assertIn("overtaken", tm.early_abort_rids)
++            time.sleep(0.3)
++
++        (out,) = self._drive(tm, self._single_obj("overtaken"), responders)
++
++        self.assertNotEqual(out["meta_info"]["finish_reason"]["type"], "abort")
++        self.assertEqual(len(dispatched), 1)
++        self.assertNotIn("overtaken", tm.early_abort_rids)
++
++
+ class TestLoRARequestLifecycle(CustomTestCase):
+     def test_abort_waiter_preserves_reused_rid(self):
+         """An old abort must neither erase a new request nor release its reference."""

@@ -1,0 +1,1 @@
+{"task":"vllm-parked-kv-load-reservation-cost","run":"qwen-vllm-parked-kv-load-reservation-cost-r1","exit_code":1,"reward":0,"summary":"3 failed, 13 passed in 97.07s (0:01:37)"}

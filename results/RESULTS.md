@@ -146,3 +146,38 @@ is not a "more time" test. It asks whether a fresh try, from the start, does bet
 The headline result is unchanged: 5 of 6 solved. The three "time limit" results were complete solutions already,
 and the communication task is failed twice in two valid attempts, both times with the agent stopping on its own.
 For this agent the time limit was not what decided any of the six outcomes.
+
+## 7. Batch 1 of new tasks: five inference serving, five runtime (2026-12-12)
+
+Ten tasks made from the candidate list in `docs/candidates/`, each validated in its image (starting code
+reward 0, reference reward 1 three times; logs in `validation/val-base-*`, `validation/val-ref-*`).
+Agent: OpenCode + Qwen3.8-27B, three fresh attempts per task, 120-minute limit. All 30 runs ran at the same
+time on eight copies of the model server, so they were slow: 15 of 30 were cut off at the limit (the code as
+it stood was scored). Run folders: `runs/qwen-<task_id>-r1` to `-r3`.
+
+| Layer | Task | Kind | Passed | r1 / r2 / r3 (hidden tests failed of total) |
+|---|---|---|---|---|
+| Inference serving | vllm-streaming-session-abort-zombies | debug | 3 of 3 | 0 / 0 / 0 of 52 |
+| Inference serving | vllm-late-interaction-cancel-cleanup | debug | 0 of 3 | 1 / 1 / 1 of 19 |
+| Inference serving | vllm-queue-admission-limits | implement | 2 of 3 | 0 / 0 / 14 of 80 |
+| Inference serving | sglang-stream-disconnect-abort | debug | 1 of 3 | 1 / 1 / 0 of 12 |
+| Inference serving | sglang-abort-before-generate-replay | debug | 3 of 3 | 0 / 0 / 0 of 21 |
+| Runtime | vllm-same-step-unmaterialized-block-hit | debug | 0 of 3 | 9 (agent crashed) / 4 / 9 (agent crashed) of 17 |
+| Runtime | vllm-parked-kv-load-reservation-cost | optimize | 2 of 3 | 3 / 0 / 0 of 16 |
+| Runtime | vllm-encoder-deferred-request-starvation | debug | 3 of 3 | 0 / 0 / 0 of 24 |
+| Runtime | sglang-running-window-growth-reservation | debug | 0 of 3 | 10 (no change made) / 5 / 3 of 17 |
+| Runtime | sglang-spf-shared-prefix-dedupe-order | debug | 3 of 3 | 0 / 0 / 0 of 13 |
+
+Total: 17 of 30 attempts; 4 tasks solved every time, 3 never, 3 sometimes.
+
+Things to know before reading these numbers:
+- Two attempts on vllm-same-step-unmaterialized-block-hit (r1 after 78 min, r3 after 20 min) ended because
+  OpenCode failed while shortening its own history ("Compaction summary reached the output token limit");
+  no change had been written. These are failures of the agent program, not attempts that were scored on a
+  wrong fix.
+- All three attempts on vllm-late-interaction-cancel-cleanup fail the same single test
+  (`test_stalled_cleanup_does_not_block_the_handler_for_ever[abort]`). Whether that test is fair to other
+  correct solutions has not been re-examined yet.
+- The two failed attempts on sglang-stream-disconnect-abort each fail one, different, guard test
+  (a new request reusing a finished request's id; a disconnect message under ASGI 2.3).
+- The pre-run difficulty guesses were often wrong: the two serving tasks guessed "hard" were solved 3 of 3.

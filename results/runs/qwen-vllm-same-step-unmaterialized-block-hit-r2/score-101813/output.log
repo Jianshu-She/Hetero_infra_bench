@@ -1,0 +1,132 @@
+/opt/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+FFFF.............                                                        [100%]
+=================================== FAILURES ===================================
+_ test_second_request_copies_from_the_block_filled_in_an_earlier_step[context-parallel-8] _
+
+layout = (8, 128, 896, 896, 1024, 7500, ...)
+
+    @pytest.mark.parametrize("layout", LAYOUTS)
+    def test_second_request_copies_from_the_block_filled_in_an_earlier_step(layout):
+        """Two requests with a long shared prefix arrive in one step. An earlier
+        step left a filled block for the first P tokens. The second request's hit
+        is P tokens long; its copy must read the block from the earlier step, not
+        the first request's block (itself the target of a copy in this step)."""
+        P = layout[4]
+        steps, old_block = _warm_prefix(layout)
+        manager = steps.m
+        first, second = _two_siblings(layout)
+    
+        a1 = steps.new_request(first)
+        assert a1 and a1.num_hit_tokens == P
+        first_block = manager.get_blocks("first").blocks[FULL][0]
+        assert first_block.block_id != old_block.block_id
+    
+        a2 = steps.new_request(second)  # rule A is checked inside
+        assert a2.num_hit_tokens == P
+>       assert a2, (
+            "a filled block for this prefix exists from an earlier step, so the "
+            "second request must be admitted in this step"
+        )
+E       AssertionError: a filled block for this prefix exists from an earlier step, so the second request must be admitted in this step
+E       assert <test_same_step_block_hits.Admission object at 0x1480bf211640>
+
+test_same_step_block_hits.py:293: AssertionError
+_ test_second_request_copies_from_the_block_filled_in_an_earlier_step[context-parallel-2] _
+
+layout = (2, 4, 16, 8, 16, 44, ...)
+
+    @pytest.mark.parametrize("layout", LAYOUTS)
+    def test_second_request_copies_from_the_block_filled_in_an_earlier_step(layout):
+        """Two requests with a long shared prefix arrive in one step. An earlier
+        step left a filled block for the first P tokens. The second request's hit
+        is P tokens long; its copy must read the block from the earlier step, not
+        the first request's block (itself the target of a copy in this step)."""
+        P = layout[4]
+        steps, old_block = _warm_prefix(layout)
+        manager = steps.m
+        first, second = _two_siblings(layout)
+    
+        a1 = steps.new_request(first)
+        assert a1 and a1.num_hit_tokens == P
+        first_block = manager.get_blocks("first").blocks[FULL][0]
+        assert first_block.block_id != old_block.block_id
+    
+        a2 = steps.new_request(second)  # rule A is checked inside
+        assert a2.num_hit_tokens == P
+>       assert a2, (
+            "a filled block for this prefix exists from an earlier step, so the "
+            "second request must be admitted in this step"
+        )
+E       AssertionError: a filled block for this prefix exists from an earlier step, so the second request must be admitted in this step
+E       assert <test_same_step_block_hits.Admission object at 0x1480bf396630>
+
+test_same_step_block_hits.py:293: AssertionError
+_ test_second_request_copies_from_the_block_filled_in_an_earlier_step[context-parallel-4] _
+
+layout = (4, 16, 32, 32, 64, 200, ...)
+
+    @pytest.mark.parametrize("layout", LAYOUTS)
+    def test_second_request_copies_from_the_block_filled_in_an_earlier_step(layout):
+        """Two requests with a long shared prefix arrive in one step. An earlier
+        step left a filled block for the first P tokens. The second request's hit
+        is P tokens long; its copy must read the block from the earlier step, not
+        the first request's block (itself the target of a copy in this step)."""
+        P = layout[4]
+        steps, old_block = _warm_prefix(layout)
+        manager = steps.m
+        first, second = _two_siblings(layout)
+    
+        a1 = steps.new_request(first)
+        assert a1 and a1.num_hit_tokens == P
+        first_block = manager.get_blocks("first").blocks[FULL][0]
+        assert first_block.block_id != old_block.block_id
+    
+        a2 = steps.new_request(second)  # rule A is checked inside
+        assert a2.num_hit_tokens == P
+>       assert a2, (
+            "a filled block for this prefix exists from an earlier step, so the "
+            "second request must be admitted in this step"
+        )
+E       AssertionError: a filled block for this prefix exists from an earlier step, so the second request must be admitted in this step
+E       assert <test_same_step_block_hits.Admission object at 0x1480bf3976b0>
+
+test_same_step_block_hits.py:293: AssertionError
+_ test_second_request_copies_from_the_block_filled_in_an_earlier_step[medium-blocks] _
+
+layout = (1, 4, 32, 8, 16, 44, ...)
+
+    @pytest.mark.parametrize("layout", LAYOUTS)
+    def test_second_request_copies_from_the_block_filled_in_an_earlier_step(layout):
+        """Two requests with a long shared prefix arrive in one step. An earlier
+        step left a filled block for the first P tokens. The second request's hit
+        is P tokens long; its copy must read the block from the earlier step, not
+        the first request's block (itself the target of a copy in this step)."""
+        P = layout[4]
+        steps, old_block = _warm_prefix(layout)
+        manager = steps.m
+        first, second = _two_siblings(layout)
+    
+        a1 = steps.new_request(first)
+        assert a1 and a1.num_hit_tokens == P
+        first_block = manager.get_blocks("first").blocks[FULL][0]
+        assert first_block.block_id != old_block.block_id
+    
+        a2 = steps.new_request(second)  # rule A is checked inside
+        assert a2.num_hit_tokens == P
+>       assert a2, (
+            "a filled block for this prefix exists from an earlier step, so the "
+            "second request must be admitted in this step"
+        )
+E       AssertionError: a filled block for this prefix exists from an earlier step, so the second request must be admitted in this step
+E       assert <test_same_step_block_hits.Admission object at 0x1480bf394f50>
+
+test_same_step_block_hits.py:293: AssertionError
+=========================== short test summary info ============================
+FAILED test_same_step_block_hits.py::test_second_request_copies_from_the_block_filled_in_an_earlier_step[context-parallel-8]
+FAILED test_same_step_block_hits.py::test_second_request_copies_from_the_block_filled_in_an_earlier_step[context-parallel-2]
+FAILED test_same_step_block_hits.py::test_second_request_copies_from_the_block_filled_in_an_earlier_step[context-parallel-4]
+FAILED test_same_step_block_hits.py::test_second_request_copies_from_the_block_filled_in_an_earlier_step[medium-blocks]
+4 failed, 13 passed in 20.60s
