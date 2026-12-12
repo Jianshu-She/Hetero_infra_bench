@@ -54,10 +54,10 @@ Out of scope for now: training systems, cluster scheduling, build and deployment
 
 ## Admission rules (every task)
 
-1. The reference solution is a change that a person submitted and the project reviewed and merged. Being merged
-   is the evidence that it is correct. A change written with AI assistance is accepted; `task.toml` records
-   whether assistance was declared (`ai_assisted`: `declared`, `not declared`). A change submitted by a bot
-   account with no human review is not accepted.
+1. The reference solution is a change that the project merged. Being merged is the evidence that it is
+   correct. A change written with AI assistance is accepted, and so is one with no human review on record;
+   `task.toml` records whether assistance was declared (`ai_assisted`: `declared`, `not declared`) and what
+   review the change had.
 2. The starting code is the repository just before that change.
 3. An automatic check exists that fails on the starting code and passes on the reference solution.
 4. The task cannot be solved by trying parameter values or by switching a feature off.

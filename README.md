@@ -173,6 +173,7 @@ exact copies of files in `/opt/venv` are replaced by links to them, so they are 
 | `results/` | everything recorded from our runs: the exact prompt, every agent step, the patch, the scoring log |
 | `docs/TASK_SPEC.md` | what the benchmark selects and why, the six layers, the four kinds of work, the rules a task must pass |
 | `docs/COMPARISON.md` | comparison with existing infrastructure benchmarks |
+| `docs/candidates/` | 102 candidate source PRs for the inference serving and runtime layers (not yet validated) |
 
 ## Known limits of this demo
 
